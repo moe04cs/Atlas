@@ -1,0 +1,263 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using ArabicSlangAtlas.Backend.Models;
+using Npgsql;
+
+namespace ArabicSlangAtlas.Backend.Data;
+
+public class AtlasQueries
+{
+  private readonly DbConnectionFactory _dbFactory;
+
+  public AtlasQueries(DbConnectionFactory dbFactory)
+  {
+    _dbFactory = dbFactory;
+  }
+
+  // 1. Fetch all active dialects (MACRO -> REGIONAL -> LOCAL) with map coordinates
+  public async Task<List<DialectDto>> GetDialectsAsync()
+  {
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+    const string sql = """
+            SELECT dialect_id, parent_dialect_id, code, name_ar, name_en, dialect_level, lat, lng
+            FROM dialects
+            WHERE is_active = TRUE
+            ORDER BY
+                CASE dialect_level WHEN 'MACRO' THEN 1 WHEN 'REGIONAL' THEN 2 ELSE 3 END,
+                dialect_id ASC;
+            """;
+
+    await using var cmd = new NpgsqlCommand(sql, conn);
+    await using var reader = await cmd.ExecuteReaderAsync();
+
+    var results = new List<DialectDto>();
+    while (await reader.ReadAsync())
+    {
+      results.Add(new DialectDto(
+          DialectId: reader.GetInt32(0),
+          ParentDialectId: reader.IsDBNull(1) ? null : reader.GetInt32(1),
+          Code: reader.GetString(2),
+          NameAr: reader.GetString(3),
+          NameEn: reader.GetString(4),
+          DialectLevel: reader.GetString(5),
+          Lat: reader.IsDBNull(6) ? null : reader.GetDouble(6),
+          Lng: reader.IsDBNull(7) ? null : reader.GetDouble(7)
+      ));
+    }
+
+    return results;
+  }
+
+  // 2. Search & filter entries using PostgreSQL pg_trgm fuzzy matching + hierarchy roll-up
+  public async Task<List<EntryDto>> SearchEntriesAsync(
+      string? query, string? dialect, string? tone, string? status, int? limit)
+  {
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+    string normalizedQuery = NormalizeArabic(query);
+    bool hasQuery = !string.IsNullOrWhiteSpace(normalizedQuery);
+    bool hasDialect = !string.IsNullOrWhiteSpace(dialect) && !dialect.Equals("ALL", StringComparison.OrdinalIgnoreCase);
+    bool hasTone = !string.IsNullOrWhiteSpace(tone) && !tone.Equals("ALL", StringComparison.OrdinalIgnoreCase);
+    string targetStatus = string.IsNullOrWhiteSpace(status) ? "APPROVED" : status.Trim().ToUpperInvariant();
+    int safeLimit = Math.Clamp(limit ?? 50, 1, 200);
+
+    var sql = new StringBuilder();
+
+    // Gather the selected dialect AND all child dialects beneath it (e.g., LEV -> JO -> AMM, SAL)
+    if (hasDialect)
+    {
+      sql.AppendLine("""
+                WITH RECURSIVE target_dialects AS (
+                    SELECT dialect_id FROM dialects WHERE UPPER(code) = UPPER(@dialect)
+                    UNION ALL
+                    SELECT d.dialect_id FROM dialects d
+                    INNER JOIN target_dialects td ON d.parent_dialect_id = td.dialect_id
+                )
+                """);
+    }
+
+    sql.AppendLine("""
+            SELECT
+                e.entry_id,
+                s.sense_id,
+                e.headword,
+                e.normalized_text,
+                s.definition_ar,
+                s.gloss_en,
+                e.tone,
+                s.status,
+                COALESCE(ARRAY_AGG(DISTINCT d.code ORDER BY d.code) FILTER (WHERE d.code IS NOT NULL), '{}') AS dialect_codes,
+                COALESCE(ARRAY_AGG(DISTINCT d.name_ar ORDER BY d.name_ar) FILTER (WHERE d.name_ar IS NOT NULL), '{}') AS dialect_names_ar,
+                MAX(ex.example_text) AS example_text,
+                MAX(ex.msa_translation) AS msa_translation
+            """);
+
+    sql.AppendLine(hasQuery
+        ? "    , similarity(e.normalized_text, @q) AS sim_score"
+        : "    , 1.0::real AS sim_score");
+
+    sql.AppendLine("""
+            FROM entries e
+            INNER JOIN senses s ON s.entry_id = e.entry_id
+            LEFT JOIN sense_dialects sd ON sd.sense_id = s.sense_id
+            LEFT JOIN dialects d ON d.dialect_id = sd.dialect_id
+            LEFT JOIN examples ex ON ex.sense_dialect_id = sd.sense_dialect_id
+            WHERE 1 = 1
+            """);
+
+    if (targetStatus != "ALL") sql.AppendLine("  AND s.status = @status");
+    if (hasDialect) sql.AppendLine("  AND d.dialect_id IN (SELECT dialect_id FROM target_dialects)");
+    if (hasTone) sql.AppendLine("  AND e.tone = @tone");
+    if (hasQuery)
+    {
+      sql.AppendLine("  AND (e.normalized_text % @q OR e.normalized_text ILIKE @qLike OR s.definition_ar ILIKE @qLike)");
+    }
+
+    sql.AppendLine("""
+            GROUP BY e.entry_id, s.sense_id, e.headword, e.normalized_text, s.definition_ar, s.gloss_en, e.tone, s.status
+            ORDER BY sim_score DESC, e.entry_id ASC
+            LIMIT @limit;
+            """);
+
+    await using var cmd = new NpgsqlCommand(sql.ToString(), conn);
+    cmd.Parameters.AddWithValue("@status", targetStatus);
+    cmd.Parameters.AddWithValue("@limit", safeLimit);
+
+    if (hasDialect) cmd.Parameters.AddWithValue("@dialect", dialect!.Trim());
+    if (hasTone) cmd.Parameters.AddWithValue("@tone", tone!.Trim());
+    if (hasQuery)
+    {
+      cmd.Parameters.AddWithValue("@q", normalizedQuery);
+      cmd.Parameters.AddWithValue("@qLike", $"%{normalizedQuery}%");
+    }
+
+    await using var reader = await cmd.ExecuteReaderAsync();
+    var results = new List<EntryDto>();
+
+    while (await reader.ReadAsync())
+    {
+      results.Add(new EntryDto(
+          EntryId: reader.GetInt32(0),
+          SenseId: reader.GetInt32(1),
+          Headword: reader.GetString(2),
+          NormalizedText: reader.GetString(3),
+          DefinitionAr: reader.IsDBNull(4) ? null : reader.GetString(4),
+          GlossEn: reader.IsDBNull(5) ? null : reader.GetString(5),
+          Tone: reader.IsDBNull(6) ? null : reader.GetString(6),
+          Status: reader.GetString(7),
+          DialectCodes: reader.GetFieldValue<string[]>(8),
+          DialectNamesAr: reader.GetFieldValue<string[]>(9),
+          ExampleText: reader.IsDBNull(10) ? null : reader.GetString(10),
+          MsaTranslation: reader.IsDBNull(11) ? null : reader.GetString(11)
+      ));
+    }
+
+    return results;
+  }
+
+  // 3. Insert a new community slang submission across 3-4 tables in one transaction
+  public async Task<(int EntryId, int SenseId)> CreateEntryAsync(CreateEntryRequest req)
+  {
+    string headword = req.Headword.Trim();
+    string normalized = NormalizeArabic(headword);
+    string slug = $"{normalized.Replace(' ', '-')}-{Guid.NewGuid().ToString("N")[..6]}";
+    string submittedBy = string.IsNullOrWhiteSpace(req.CreatedBy) ? "community_user" : req.CreatedBy.Trim();
+
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+    await using var tx = await conn.BeginTransactionAsync();
+
+    try
+    {
+      const string entrySql = """
+                WITH existing AS (
+                    SELECT entry_id FROM entries WHERE normalized_text = @normalized LIMIT 1
+                ),
+                inserted AS (
+                    INSERT INTO entries (slug, headword, normalized_text, entry_type, tone, status, created_by)
+                    SELECT @slug, @headword, @normalized, 'WORD', @tone, 'PENDING', @createdBy
+                    WHERE NOT EXISTS (SELECT 1 FROM existing)
+                    RETURNING entry_id
+                )
+                SELECT entry_id FROM inserted
+                UNION ALL
+                SELECT entry_id FROM existing
+                LIMIT 1;
+                """;
+      await using var entryCmd = new NpgsqlCommand(entrySql, conn, tx);
+      entryCmd.Parameters.AddWithValue("@slug", slug);
+      entryCmd.Parameters.AddWithValue("@headword", headword);
+      entryCmd.Parameters.AddWithValue("@normalized", normalized);
+      entryCmd.Parameters.AddWithValue("@tone", (object?)req.Tone?.Trim() ?? DBNull.Value);
+      entryCmd.Parameters.AddWithValue("@createdBy", submittedBy);
+      int entryId = Convert.ToInt32(await entryCmd.ExecuteScalarAsync());
+
+      const string senseSql = """
+                INSERT INTO senses (entry_id, sense_number, definition_ar, gloss_en, status, created_by)
+                VALUES (
+                    @entryId,
+                    COALESCE((SELECT MAX(sense_number) + 1 FROM senses WHERE entry_id = @entryId), 1),
+                    @definitionAr,
+                    @glossEn,
+                    'PENDING',
+                    @createdBy
+                )
+                RETURNING sense_id;
+                """;
+      await using var senseCmd = new NpgsqlCommand(senseSql, conn, tx);
+      senseCmd.Parameters.AddWithValue("@entryId", entryId);
+      senseCmd.Parameters.AddWithValue("@definitionAr", req.DefinitionAr.Trim());
+      senseCmd.Parameters.AddWithValue("@glossEn", (object?)req.GlossEn?.Trim() ?? DBNull.Value);
+      senseCmd.Parameters.AddWithValue("@createdBy", submittedBy);
+      int senseId = Convert.ToInt32(await senseCmd.ExecuteScalarAsync());
+
+      const string sdSql = """
+                INSERT INTO sense_dialects (sense_id, dialect_id, is_primary, status, created_by)
+                VALUES (@senseId, @dialectId, TRUE, 'PENDING', @createdBy)
+                RETURNING sense_dialect_id;
+                """;
+      await using var sdCmd = new NpgsqlCommand(sdSql, conn, tx);
+      sdCmd.Parameters.AddWithValue("@senseId", senseId);
+      sdCmd.Parameters.AddWithValue("@dialectId", req.DialectId);
+      sdCmd.Parameters.AddWithValue("@createdBy", submittedBy);
+      int senseDialectId = Convert.ToInt32(await sdCmd.ExecuteScalarAsync());
+
+      if (!string.IsNullOrWhiteSpace(req.ExampleText))
+      {
+        const string exSql = """
+                    INSERT INTO examples (sense_dialect_id, example_text, msa_translation, status, created_by)
+                    VALUES (@sdId, @exText, @msa, 'PENDING', @createdBy);
+                    """;
+        await using var exCmd = new NpgsqlCommand(exSql, conn, tx);
+        exCmd.Parameters.AddWithValue("@sdId", senseDialectId);
+        exCmd.Parameters.AddWithValue("@exText", req.ExampleText.Trim());
+        exCmd.Parameters.AddWithValue("@msa", (object?)req.MsaTranslation?.Trim() ?? DBNull.Value);
+        exCmd.Parameters.AddWithValue("@createdBy", submittedBy);
+        await exCmd.ExecuteNonQueryAsync();
+      }
+
+      await tx.CommitAsync();
+      return (entryId, senseId);
+    }
+    catch
+    {
+      await tx.RollbackAsync();
+      throw;
+    }
+  }
+
+  // Helper: Strip diacritics and unify Alef, Alef Maqsura, and Ta Marbuta
+  private static string NormalizeArabic(string? input)
+  {
+    if (string.IsNullOrWhiteSpace(input)) return string.Empty;
+
+    string text = Regex.Replace(input.Trim(), @"[\u064B-\u065F\u0670\u0640]", "");
+    text = text
+        .Replace('أ', 'ا')
+        .Replace('إ', 'ا')
+        .Replace('آ', 'ا')
+        .Replace('ى', 'ي')
+        .Replace('ة', 'ه');
+
+    return Regex.Replace(text, @"\s+", " ");
+  }
+}

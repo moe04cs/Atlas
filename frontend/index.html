@@ -52,6 +52,14 @@
     <main class="page-container">
       <!-- SECTION 1: SEARCH WITH INLINE SCOPE FILTER -->
       <section id="search-section" class="section search-section">
+        <div class="hero-intro">
+          <h2>استكشف ثراء اللهجات العربية عبر الجغرافيا</h2>
+          <p>
+            قاعدة بيانات معجمية تفاعلية تربط المفردات العامية بسياقها الجغرافي،
+            نبرتها، ومقابلها في العربية الفصحى.
+          </p>
+        </div>
+
         <div class="search-box-wrapper">
           <select id="searchScopeSelect" class="search-scope-select">
             <option value="all">الكل</option>
@@ -67,11 +75,24 @@
           />
           <button class="search-btn" id="searchSubmitBtn">بحث</button>
         </div>
+
         <div
           id="didYouMeanBox"
           class="did-you-mean"
           style="display: none"
         ></div>
+
+        <div class="stats-bar">
+          <div class="stat-chip">
+            المصطلحات المعروضة: <strong id="statEntriesCount">0</strong>
+          </div>
+          <div class="stat-chip">
+            اللهجات والمدن المغطاة: <strong id="statDialectsCount">0</strong>
+          </div>
+          <div class="stat-chip">
+            نطاق البحث: <strong id="statActiveScope">جميع المناطق</strong>
+          </div>
+        </div>
       </section>
 
       <!-- SECTION 2: MAP WITH FLOATING COUNTRY PILLS -->
@@ -153,7 +174,120 @@
         <div id="termsGrid" class="cards-grid"></div>
       </section>
     </main>
+    <!-- ==================== ADD SLANG MODAL ==================== -->
+    <div
+      id="addWordModal"
+      class="modal-overlay"
+      style="display: none"
+      aria-hidden="true"
+    >
+      <div
+        class="modal-dialog"
+        role="dialog"
+        aria-labelledby="addWordModalTitle"
+      >
+        <div class="modal-header">
+          <h3 id="addWordModalTitle">إضافة مصطلح عامي جديد</h3>
+          <button
+            type="button"
+            id="closeAddWordModalBtn"
+            class="modal-close-btn"
+            aria-label="إغلاق"
+          >
+            ✕
+          </button>
+        </div>
 
+        <form id="addWordForm" class="modal-form">
+          <div class="form-group">
+            <label for="entryHeadword">الكلمة أو المصطلح *</label>
+            <input
+              type="text"
+              id="entryHeadword"
+              required
+              placeholder="مثال: زلمة، نهفة، كشخة..."
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="entryDefinitionAr"
+              >المعنى باللهجة / الشرح بالعربية *</label
+            >
+            <textarea
+              id="entryDefinitionAr"
+              rows="2"
+              required
+              placeholder="اكتب شرحاً واضحاً لمعنى الكلمة..."
+            ></textarea>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="entryDialectId">اللهجة / المنطقة *</label>
+              <select id="entryDialectId" required>
+                <option value="">اختر المنطقة...</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="entryTone">النبرة</label>
+              <select id="entryTone">
+                <option value="">غير محدد</option>
+                <option value="ودّي">ودّي</option>
+                <option value="ساخر">ساخر</option>
+                <option value="محايد">محايد</option>
+                <option value="حماسي">حماسي</option>
+                <option value="غاضب">غاضب</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="entryGlossEn">المعنى بالإنجليزية (اختياري)</label>
+            <input
+              type="text"
+              id="entryGlossEn"
+              dir="ltr"
+              placeholder="e.g., awesome, buddy, hilarious..."
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="entryExampleText">مثال في جملة عامية (اختياري)</label>
+            <input
+              type="text"
+              id="entryExampleText"
+              placeholder="مثال: الزلمة هاد كثير نهفة..."
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="entryMsaTranslation">المقابل بالفصحى (اختياري)</label>
+            <input
+              type="text"
+              id="entryMsaTranslation"
+              placeholder="مثال: هذا الرجل خفيف الظل جداً..."
+            />
+          </div>
+
+          <div
+            id="addWordFeedback"
+            class="form-feedback"
+            style="display: none"
+          ></div>
+
+          <div class="modal-actions">
+            <button type="button" id="cancelAddWordBtn" class="btn-theme">
+              إلغاء
+            </button>
+            <button type="submit" id="submitAddWordBtn" class="btn-primary">
+              حفظ المصطلح
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
     <!-- Scripts -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>

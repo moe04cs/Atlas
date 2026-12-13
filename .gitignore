@@ -1,0 +1,15 @@
+# .NET build & Visual Studio artifacts
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Sensitive local config / backups
+**/appsettings.Development.json
+*.sql
+*.backup
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
