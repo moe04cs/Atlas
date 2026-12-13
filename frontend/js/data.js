@@ -3,7 +3,7 @@
 // Arabic Slang Atlas - Asynchronous Data Access Layer
 // ==========================================================================
 
-const API_BASE_URL = "http://localhost:5093/api";
+const API_BASE_URL = "https://arabic-atlas.onrender.com/api";
 
 /**
  * Fetches all active dialects (MACRO -> REGIONAL -> LOCAL) with coordinates.
