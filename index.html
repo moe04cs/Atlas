@@ -1,297 +1,409 @@
 <!doctype html>
-<html lang="ar" dir="rtl" data-theme="light">
+<html lang="ar" dir="rtl">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>معجم و أطلس اللهجات العربية</title>
-
-    <!-- External Library Styles -->
-    <link
-      rel="stylesheet"
-      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <title>معجم وأطلس اللهجات العربية | Arabic Slang Atlas</title>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap"
       rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap"
     />
-
-    <!-- Local Stylesheets -->
     <link rel="stylesheet" href="css/style.css" />
   </head>
   <body>
-    <!-- ==================== HEADER ==================== -->
-    <header class="main-header">
-      <div class="header-container">
-        <div class="brand">
-          <h1 class="logo-text">أطلس اللهجات</h1>
+    <div id="app" dir="rtl" lang="ar">
+      <!-- ============ COMMAND HEADER ============ -->
+      <header class="top">
+        <div class="wrap">
+          <div class="bar">
+            <div class="brand">
+              <svg
+                viewBox="0 0 40 40"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                aria-hidden="true"
+              >
+                <path
+                  d="M20 3l5 7 8.5-.5-.5 8.5 4 2-4 2 .5 8.5-8.5-.5-5 7-5-7-8.5.5.5-8.5-4-2 4-2-.5-8.5 8.5.5z"
+                />
+                <circle cx="20" cy="20" r="6" />
+              </svg>
+              <div>
+                <h1>معجم وأطلس اللهجات العربية</h1>
+                <small><span class="ltr">Arabic Slang Atlas</span></small>
+              </div>
+            </div>
+
+            <div class="searchwrap" id="searchwrap">
+              <div class="search" role="search">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M21 21l-4.3-4.3" />
+                </svg>
+                <input
+                  id="q"
+                  type="text"
+                  autocomplete="off"
+                  aria-label="ابحث في المعجم"
+                  placeholder="ابحث بالعامية أو الفصحى أو الإنجليزية (اضغط /)"
+                />
+                <button
+                  id="clearQ"
+                  type="button"
+                  aria-label="امسح البحث"
+                  hidden
+                >
+                  <svg class="icon" viewBox="0 0 24 24">
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
+                <button
+                  id="filterBtn"
+                  type="button"
+                  aria-label="تصفية النتائج"
+                  title="تصفية"
+                  aria-expanded="false"
+                  aria-controls="filters"
+                >
+                  <svg class="icon" viewBox="0 0 24 24">
+                    <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+                    <circle cx="16" cy="7" r="2" />
+                    <circle cx="10" cy="17" r="2" />
+                  </svg>
+                  <b id="fCount" hidden></b>
+                </button>
+              </div>
+              <div
+                class="filters"
+                id="filters"
+                role="group"
+                aria-label="خيارات التصفية"
+                hidden
+              ></div>
+            </div>
+
+            <div class="actions">
+              <button
+                class="btn primary"
+                id="openNewWord"
+                type="button"
+                aria-label="اقترح كلمة جديدة"
+              >
+                <svg class="icon" viewBox="0 0 24 24">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                <span class="txt">اقترح كلمة</span>
+              </button>
+              <button
+                class="btn"
+                id="openExplore"
+                type="button"
+                aria-label="استكشف وقارن"
+              >
+                <svg class="icon" viewBox="0 0 24 24">
+                  <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+                </svg>
+                <span class="txt">استكشف وقارن</span>
+              </button>
+              <button class="btn square" id="theme" type="button"></button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="wrap">
+        <!-- ============ HERO ============ -->
+        <section class="hero" id="hero" aria-label="واجهة الأطلس">
+          <div class="h-bar">
+            <div class="h-switch">
+              <button
+                type="button"
+                class="chip"
+                data-slide="0"
+                aria-pressed="true"
+              >
+                بخمس لهجات
+              </button>
+              <button
+                type="button"
+                class="chip"
+                data-slide="1"
+                aria-pressed="false"
+              >
+                كلمة بمعنيين
+              </button>
+            </div>
+            <button type="button" class="h-play" id="hPlay"></button>
+          </div>
+          <div class="h-stage">
+            <div class="h-slide on">
+              <p class="h-title" id="hTitle"></p>
+              <div class="h-pills" id="hMeanings"></div>
+              <div class="h-words" id="hWords"></div>
+              <div class="h-line" id="hEx" aria-live="polite"></div>
+            </div>
+            <div class="h-slide">
+              <p class="h-title">كلمة واحدة، ومعنيان</p>
+              <div class="h-duo" id="hDuo"></div>
+              <div class="h-pills" id="hPairs"></div>
+            </div>
+          </div>
+          <div class="wod" id="wod"></div>
+        </section>
+
+        <!-- ============ SPLIT LAYOUT: STICKY MAP (RIGHT) + LEXICON (LEFT) ============ -->
+        <div class="split" id="split">
+          <!-- ATLAS -->
+          <aside class="atlas" aria-label="الخريطة">
+            <header>
+              <h2>أطلس المناطق اللهجية</h2>
+              <nav
+                class="crumbs"
+                id="mapCrumbs"
+                aria-label="مسار الخريطة"
+              ></nav>
+            </header>
+            <div class="mapbox">
+              <svg
+                class="map"
+                id="map"
+                viewBox="0 0 800 440"
+                role="group"
+                aria-label="خريطة العالم العربي"
+              ></svg>
+              <div class="zoom" role="group" aria-label="تكبير الخريطة">
+                <button type="button" id="zIn" aria-label="تكبير" title="تكبير">
+                  +
+                </button>
+                <button
+                  type="button"
+                  id="zOut"
+                  aria-label="تصغير"
+                  title="تصغير"
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  id="zReset"
+                  aria-label="العرض الكامل"
+                  title="العرض الكامل"
+                >
+                  <svg class="icon" viewBox="0 0 24 24">
+                    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                  </svg>
+                </button>
+              </div>
+              <div class="tip" id="tip" role="tooltip" hidden></div>
+            </div>
+            <p class="hint">
+              انقر على إقليم لعرض دوله، ثم انقر على دولة لعرض مدنها. اسحب
+              للتحريك.
+            </p>
+            <div class="legend">
+              <span
+                ><i
+                  style="
+                    background: rgba(var(--teal-rgb), 0.2);
+                    border: 1px solid var(--teal);
+                  "
+                ></i
+                ><i style="background: rgba(var(--teal-rgb), 0.75)"></i>كثافة
+                المداخل</span
+              >
+              <span
+                ><i style="background: var(--amber)"></i>انتشار المعنى
+                المفتوح</span
+              >
+              <span
+                ><i style="background: var(--land)"></i>مناطق غير مشمولة</span
+              >
+            </div>
+            <div class="region-info" id="regionInfo" aria-live="polite"></div>
+          </aside>
+
+          <!-- LEXICON -->
+          <section class="lexicon" aria-label="المعجم">
+            <div class="results-head">
+              <h2>المداخل</h2>
+              <span class="hint" id="count" aria-live="polite"></span>
+            </div>
+            <div class="active" id="active" hidden></div>
+            <div class="list" id="list"></div>
+          </section>
         </div>
 
-        <nav class="nav-links">
-          <a href="#search-section">البحث</a>
-          <a href="#map-section">الخريطة</a>
-          <a href="#insights-section">التحليلات</a>
-          <a href="#dictionary-section">المعجم</a>
-        </nav>
+        <p class="note">معجم وأطلس اللهجات العربية — مشروع جامعي تفاعلي.</p>
+      </main>
 
-        <div class="header-actions">
-          <!-- Dark Mode Toggle Button -->
-          <button id="themeToggleBtn" class="btn-theme" title="تبديل المظهر">
-            الوضع الداكن
-          </button>
-          <a href="#about-modal" class="btn-subtle">عن المعجم</a>
-          <button class="btn-primary" id="openAddWordModalBtn">
-            + أضف مصطلحاً
-          </button>
+      <!-- ============ BLURRED SPOTLIGHT SEARCH OVERLAY ============ -->
+      <div
+        class="spotlight"
+        id="spotlight"
+        hidden
+        aria-label="نتائج البحث السريع"
+      >
+        <div class="spot-backdrop" id="spotBackdrop"></div>
+        <div class="spot-panel">
+          <div class="spot-head">
+            <span id="spotCount" class="hint"></span>
+            <button type="button" class="btn" id="spotClose">
+              إغلاق (Esc)
+            </button>
+          </div>
+          <div class="spot-grid">
+            <div
+              class="spot-list"
+              id="spotList"
+              role="listbox"
+              aria-label="قائمة الكلمات"
+            ></div>
+            <div class="spot-preview" id="spotPreview" aria-live="polite"></div>
+          </div>
         </div>
       </div>
-    </header>
 
-    <!-- ==================== MAIN PAGE CONTAINER ==================== -->
-    <main class="page-container">
-      <!-- SECTION 1: SEARCH WITH INLINE SCOPE FILTER -->
-      <section id="search-section" class="section search-section">
-        <div class="hero-intro">
-          <h2>استكشف ثراء اللهجات العربية عبر الجغرافيا</h2>
-          <p>
-            قاعدة بيانات معجمية تفاعلية تربط المفردات العامية بسياقها الجغرافي،
-            نبرتها، ومقابلها في العربية الفصحى.
-          </p>
-        </div>
-
-        <div class="search-box-wrapper">
-          <select id="searchScopeSelect" class="search-scope-select">
-            <option value="all">الكل</option>
-            <option value="term">المصطلح فقط</option>
-            <option value="meaning">المعنى فقط</option>
-            <option value="location">المنطقة</option>
-          </select>
-          <input
-            type="text"
-            id="globalSearchInput"
-            placeholder="ابحث عن كلمة عامية، شرح، أو مدينة..."
-            autocomplete="off"
-          />
-          <button class="search-btn" id="searchSubmitBtn">بحث</button>
-        </div>
-
-        <div
-          id="didYouMeanBox"
-          class="did-you-mean"
-          style="display: none"
-        ></div>
-
-        <div class="stats-bar">
-          <div class="stat-chip">
-            المصطلحات المعروضة: <strong id="statEntriesCount">0</strong>
+      <!-- ============ EXPLORE & COMPARE MODAL (REPLACES ANALYTICS) ============ -->
+      <dialog id="explore" aria-labelledby="exploreTitle">
+        <div class="dlg-head">
+          <h2 id="exploreTitle">استكشف وقارن اللهجات</h2>
+          <div class="h-switch">
+            <button
+              type="button"
+              class="chip"
+              data-etab="compare"
+              aria-pressed="true"
+            >
+              قارن بين لهجتين
+            </button>
+            <button
+              type="button"
+              class="chip"
+              data-etab="quiz"
+              aria-pressed="false"
+            >
+              اختبر لهجتك
+            </button>
           </div>
-          <div class="stat-chip">
-            اللهجات والمدن المغطاة: <strong id="statDialectsCount">0</strong>
-          </div>
-          <div class="stat-chip">
-            نطاق البحث: <strong id="statActiveScope">جميع المناطق</strong>
-          </div>
+          <button class="btn" type="button" data-close>إغلاق</button>
         </div>
-      </section>
+        <div class="dlg-body" id="exploreBody"></div>
+      </dialog>
 
-      <!-- SECTION 2: MAP WITH FLOATING COUNTRY PILLS -->
-      <section id="map-section" class="section map-section">
-        <div class="map-wrapper">
-          <!-- Floating Country Filter Pills (Positioned Inside Map) -->
-          <div class="country-pills-bar" id="countryPillsContainer">
-            <button class="pill active" data-country="all">الكل</button>
-            <button class="pill" data-country="الأردن">الأردن</button>
-            <button class="pill" data-country="مصر">مصر</button>
-            <button class="pill" data-country="لبنان">لبنان</button>
-            <button class="pill" data-country="السعودية">السعودية</button>
-            <button class="pill" data-country="العراق">العراق</button>
-          </div>
-
-          <!-- Leaflet Map Container -->
-          <div id="map" class="map-container"></div>
+      <!-- ============ GLOBAL SUBMIT NEW WORD MODAL ============ -->
+      <dialog id="suggestNew" class="small" aria-labelledby="newWordTitle">
+        <div class="dlg-head">
+          <h2 id="newWordTitle">اقترح كلمة جديدة</h2>
+          <button class="btn" type="button" data-close>إلغاء</button>
         </div>
-      </section>
-
-      <!-- SECTION 3: INSIGHTS & ANALYTICS -->
-      <section id="insights-section" class="section insights-section">
-        <div class="insights-grid">
-          <!-- Box 1: Featured / Active Slangs -->
-          <div class="dashboard-box popular-box">
-            <div class="box-header">
-              <h3>مصطلحات متداولة اليوم</h3>
-              <div class="box-tabs">
-                <button class="tab-btn active">الأكثر بحثاً</button>
-                <button class="tab-btn">أحدث الإضافات</button>
-              </div>
+        <form class="dlg-body" id="newWordForm" novalidate>
+          <div class="field">
+            <label for="nwWord">الكلمة بالعامية</label>
+            <input id="nwWord" type="text" placeholder="مثال: طفران" required />
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="nwCountry">الدولة / اللهجة</label>
+              <select id="nwCountry"></select>
             </div>
-            <div class="box-content" id="popularTermsList">
-              <p class="placeholder-text">
-                نهفة (عمّان) • كشخة (الرياض) • إزيك (القاهرة) • فدوة (بغداد)
-              </p>
+            <div class="field">
+              <label for="nwTone">النبرة</label>
+              <select id="nwTone"></select>
             </div>
           </div>
-
-          <!-- Box 2: Interactive Chart -->
-          <div class="dashboard-box chart-box">
-            <div class="box-header">
-              <h3 id="chartTitleText">توزيع الكلمات حسب النبرة</h3>
-              <div class="box-controls">
-                <button id="chartBackBtn" class="btn-sm" style="display: none">
-                  ← رجوع
-                </button>
-                <button id="chartToggleBtn" class="btn-sm">
-                  عرض حسب الدول
-                </button>
-              </div>
-            </div>
-            <div class="chart-canvas-wrapper">
-              <canvas id="insightsChart"></canvas>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- SECTION 4: DICTIONARY DIRECTORY -->
-      <section id="dictionary-section" class="section dictionary-section">
-        <div class="section-header">
-          <h2>دليل المصطلحات (من الألف إلى الياء)</h2>
-          <div class="sort-controls">
-            <label for="sortSelect">الترتيب:</label>
-            <select id="sortSelect">
-              <option value="az">أبجدي (أ - ي)</option>
-              <option value="za">أبجدي (ي - أ)</option>
-              <option value="random">عشوائي</option>
-            </select>
-          </div>
-        </div>
-
-        <div id="activeFilterBadge" class="filter-badge" style="display: none">
-          <span>تصفية حسب: <strong id="filterName"></strong></span>
-          <button id="clearFilterBtn">إزالة التصفية [✕]</button>
-        </div>
-
-        <div id="termsGrid" class="cards-grid"></div>
-      </section>
-    </main>
-    <!-- ==================== ADD SLANG MODAL ==================== -->
-    <div
-      id="addWordModal"
-      class="modal-overlay"
-      style="display: none"
-      aria-hidden="true"
-    >
-      <div
-        class="modal-dialog"
-        role="dialog"
-        aria-labelledby="addWordModalTitle"
-      >
-        <div class="modal-header">
-          <h3 id="addWordModalTitle">إضافة مصطلح عامي جديد</h3>
-          <button
-            type="button"
-            id="closeAddWordModalBtn"
-            class="modal-close-btn"
-            aria-label="إغلاق"
-          >
-            ✕
-          </button>
-        </div>
-
-        <form id="addWordForm" class="modal-form">
-          <div class="form-group">
-            <label for="entryHeadword">الكلمة أو المصطلح *</label>
+          <div class="field">
+            <label for="nwGlossAr">المعنى بالعربية الفصحى</label>
             <input
+              id="nwGlossAr"
               type="text"
-              id="entryHeadword"
+              placeholder="مثال: مفلس، لا يملك مالاً"
               required
-              placeholder="مثال: زلمة، نهفة، كشخة..."
-              autocomplete="off"
             />
           </div>
-
-          <div class="form-group">
-            <label for="entryDefinitionAr"
-              >المعنى باللهجة / الشرح بالعربية *</label
+          <div class="field">
+            <label for="nwGlossEn"
+              ><span class="ltr">English meaning</span> (اختياري)</label
             >
+            <input
+              id="nwGlossEn"
+              type="text"
+              dir="ltr"
+              placeholder="e.g. broke, out of money"
+            />
+          </div>
+          <div class="field">
+            <label for="nwExample">مثال في جملة بالعامية</label>
             <textarea
-              id="entryDefinitionAr"
+              id="nwExample"
               rows="2"
+              placeholder="مثال: والله اليوم أنا طفران عالآخر"
               required
-              placeholder="اكتب شرحاً واضحاً لمعنى الكلمة..."
             ></textarea>
           </div>
-
-          <div class="form-row">
-            <div class="form-group">
-              <label for="entryDialectId">اللهجة / المنطقة *</label>
-              <select id="entryDialectId" required>
-                <option value="">اختر المنطقة...</option>
-              </select>
-            </div>
-
-            <div class="form-group">
-              <label for="entryTone">النبرة</label>
-              <select id="entryTone">
-                <option value="">غير محدد</option>
-                <option value="ودّي">ودّي</option>
-                <option value="ساخر">ساخر</option>
-                <option value="محايد">محايد</option>
-                <option value="حماسي">حماسي</option>
-                <option value="غاضب">غاضب</option>
-              </select>
-            </div>
+          <div class="field">
+            <label for="nwMsa">ترجمة المثال بالفصحى</label>
+            <textarea
+              id="nwMsa"
+              rows="2"
+              placeholder="مثال: والله اليوم أنا مفلس تماماً"
+              required
+            ></textarea>
           </div>
-
-          <div class="form-group">
-            <label for="entryGlossEn">المعنى بالإنجليزية (اختياري)</label>
-            <input
-              type="text"
-              id="entryGlossEn"
-              dir="ltr"
-              placeholder="e.g., awesome, buddy, hilarious..."
-            />
-          </div>
-
-          <div class="form-group">
-            <label for="entryExampleText">مثال في جملة عامية (اختياري)</label>
-            <input
-              type="text"
-              id="entryExampleText"
-              placeholder="مثال: الزلمة هاد كثير نهفة..."
-            />
-          </div>
-
-          <div class="form-group">
-            <label for="entryMsaTranslation">المقابل بالفصحى (اختياري)</label>
-            <input
-              type="text"
-              id="entryMsaTranslation"
-              placeholder="مثال: هذا الرجل خفيف الظل جداً..."
-            />
-          </div>
-
-          <div
-            id="addWordFeedback"
-            class="form-feedback"
-            style="display: none"
-          ></div>
-
-          <div class="modal-actions">
-            <button type="button" id="cancelAddWordBtn" class="btn-theme">
-              إلغاء
-            </button>
-            <button type="submit" id="submitAddWordBtn" class="btn-primary">
-              حفظ المصطلح
-            </button>
-          </div>
+          <p class="error" id="nwErr" role="alert" hidden></p>
+          <button class="btn primary" type="submit" id="nwSubmit">
+            إرسال للمراجعة
+          </button>
         </form>
-      </div>
+      </dialog>
+
+      <!-- ============ SUGGEST EDIT / EXAMPLE MODAL ============ -->
+      <dialog id="suggest" class="small" aria-labelledby="sugTitle">
+        <div class="dlg-head">
+          <h2 id="sugTitle">اقترح تعديلاً</h2>
+          <button class="btn" type="button" data-close>إلغاء</button>
+        </div>
+        <form class="dlg-body" id="sugForm" novalidate>
+          <div class="field">
+            <label for="sType">نوع المساهمة</label>
+            <select id="sType">
+              <option value="example">إضافة مثال</option>
+              <option value="edit">تصحيح معنى أو توزيع</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sCountry">الدولة</label
+            ><select id="sCountry"></select>
+          </div>
+          <div class="field">
+            <label for="sText" id="sTextLabel">الجملة بالعامية</label
+            ><textarea id="sText" rows="2"></textarea>
+          </div>
+          <div class="field" id="msaField">
+            <label for="sMsa">مقابلها بالفصحى</label
+            ><textarea id="sMsa" rows="2"></textarea>
+          </div>
+          <div class="field" id="enField">
+            <label for="sEn"
+              ><span class="ltr">English translation</span> (اختياري)</label
+            ><input id="sEn" dir="ltr" />
+          </div>
+          <p class="error" id="sErr" role="alert" hidden></p>
+          <button class="btn primary" type="submit">أضف الاقتراح</button>
+        </form>
+      </dialog>
+
+      <div class="toast" id="toast" role="status" hidden></div>
     </div>
-    <!-- Scripts -->
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Modular scripts loaded in dependency order -->
     <script src="js/data.js"></script>
+    <script src="js/map.js"></script>
+    <script src="js/ui.js"></script>
     <script src="js/app.js"></script>
   </body>
 </html>
