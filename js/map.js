@@ -108,7 +108,7 @@ window.AtlasMap = (function () {
 
     const ctrys = Object.entries(COUNTRY_GEO).map(([cc, g]) => {
       const [lx, ly] = project(g.label);
-      return `<g class="ctry" data-country="${cc}" data-creg="${D.COUNTRIES[cc][1]}" tabindex="0" role="button" hidden>
+      return `<g class="ctry" data-country="${cc}" data-creg="${D.COUNTRIES[cc][1]}" tabindex="0" role="button">
         <path d="${toPath(g.ring)}"/>
         <text class="ctry-label" x="${lx}" y="${ly}">${D.COUNTRIES[cc][0]}</text>
       </g>`;
@@ -176,6 +176,10 @@ window.AtlasMap = (function () {
       size(t, 11.5);
       t.setAttribute('y', (-9 * u) + '');
       t.style.display = k >= 2.1 || g.classList.contains('force-show') ? '' : 'none';
+    });
+    svg.querySelectorAll('.ctry-label').forEach(t => {
+      size(t, 12.5);
+      t.style.display = k >= 1.5 ? '' : 'none';
     });
   }
 
@@ -351,12 +355,11 @@ window.AtlasMap = (function () {
       if (el) el.textContent = D.entryCount(counts[k]);
     });
 
-    // 2. Countries layer — show whenever drilled into a region OR highlighted by the open word
+    // 2. Countries layer — always visible so borders show; highlight selected or lit countries
     $('map').querySelectorAll('.ctry').forEach(g => {
       const cc = g.dataset.country;
-      const inDrill = drillRegion && g.dataset.creg === drillRegion;
       const isLit = litCodes.includes(cc);
-      g.hidden = !(inDrill || isLit);
+      g.hidden = false;
       g.classList.toggle('sel', drillCountry === cc || selectedCountries.has(cc));
       g.classList.toggle('lit', isLit);
     });

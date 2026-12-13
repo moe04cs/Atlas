@@ -59,7 +59,7 @@ public class AtlasQueries
     bool hasDialect = !string.IsNullOrWhiteSpace(dialect) && !dialect.Equals("ALL", StringComparison.OrdinalIgnoreCase);
     bool hasTone = !string.IsNullOrWhiteSpace(tone) && !tone.Equals("ALL", StringComparison.OrdinalIgnoreCase);
     string targetStatus = string.IsNullOrWhiteSpace(status) ? "APPROVED" : status.Trim().ToUpperInvariant();
-    int safeLimit = Math.Clamp(limit ?? 50, 1, 200);
+    int safeLimit = Math.Clamp(limit ?? 50000, 1, 50000);
 
     var sql = new StringBuilder();
 

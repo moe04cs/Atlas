@@ -119,7 +119,7 @@ window.AtlasUI = (function () {
       return;
     }
 
-    $('list').innerHTML = visible.map(e => {
+    $('list').innerHTML = visible.slice(0, 100).map(e => {
       const open = state.open === e.id;
       const i = senseIndex(e);
       const q = state.q;
@@ -160,7 +160,7 @@ window.AtlasUI = (function () {
     }
 
     const current = items.find(e => e.id === activeId) || items[0];
-    $('spotList').innerHTML = items.map(e => `
+    $('spotList').innerHTML = items.slice(0, 50).map(e => `
       <button type="button" class="spot-item${e.id === current.id ? ' active' : ''}" data-spot-id="${e.id}" role="option" aria-selected="${e.id === current.id}">
         <span>
           <strong>${D.hl(e.entry_text, q)}</strong>

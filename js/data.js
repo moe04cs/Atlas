@@ -274,7 +274,7 @@ function extractCode(d) {
 
   async function loadFromApi() {
     try {
-      const res = await fetch(`${API_BASE_URL}/entries?limit=50`);
+      const res = await fetch(`${API_BASE_URL}/entries?limit=50000`);
       if (!res.ok) return false;
       const data = await res.json();
       const items = Array.isArray(data) ? data : (data.items || data.entries || []);
