@@ -222,77 +222,63 @@ window.AtlasData = (function () {
 
   /* ============ LIVE RENDER API INTEGRATION ============ */
 const CODE_ALIASES = {
-    JO: 'JO', JOR: 'JO', JORDAN: 'JO', 'الأردن': 'JO', 'الاردن': 'JO', 'أردني': 'JO', 'اردني': 'JO',
-    PS: 'PS', PSE: 'PS', PALESTINE: 'PS', 'فلسطين': 'PS', 'فلسطيني': 'PS',
-    LB: 'LB', LBN: 'LB', LEBANON: 'LB', 'لبنان': 'LB', 'لبناني': 'LB',
-    SY: 'SY', SYR: 'SY', SYRIA: 'SY', 'سوريا': 'SY', 'سوري': 'SY', LEVANT: 'SY', LEV: 'SY', 'شامي': 'SY', 'بلاد الشام': 'SY',
-    EG: 'EG', EGY: 'EG', EGYPT: 'EG', EGYPTIAN: 'EG', 'مصر': 'EG', 'مصري': 'EG', 'مصرية': 'EG',
-    IQ: 'IQ', IRQ: 'IQ', IRAQ: 'IQ', IRAQI: 'IQ', 'العراق': 'IQ', 'عراقي': 'IQ', 'عراقية': 'IQ',
-    SA: 'SA', SAU: 'SA', SAUDI: 'SA', GULF: 'SA', GLF: 'SA', 'السعودية': 'SA', 'سعودي': 'SA', 'خليجي': 'SA', 'الخليج': 'SA',
-    KW: 'KW', KWT: 'KW', KUWAIT: 'KW', 'الكويت': 'KW', 'كويتي': 'KW',
-    BH: 'BH', BHR: 'BH', BAHRAIN: 'BH', 'البحرين': 'BH', 'بحريني': 'BH',
-    QA: 'QA', QAT: 'QA', QATAR: 'QA', 'قطر': 'QA', 'قطري': 'QA',
-    AE: 'AE', ARE: 'AE', UAE: 'AE', 'الإمارات': 'AE', 'الامارات': 'AE', 'إماراتي': 'AE',
-    OM: 'OM', OMN: 'OM', OMAN: 'OM', 'عمان': 'OM', 'عُمان': 'OM', 'عماني': 'OM',
-    MA: 'MA', MAR: 'MA', MOROCCO: 'MA', MOROCCAN: 'MA', MAGHREB: 'MA', 'المغرب': 'MA', 'مغربي': 'MA', 'المغرب العربي': 'MA',
-    DZ: 'DZ', DZA: 'DZ', ALGERIA: 'DZ', 'الجزائر': 'DZ', 'جزائري': 'DZ',
-    TN: 'TN', TUN: 'TN', TUNISIA: 'TN', 'تونس': 'TN', 'تونسي': 'TN',
-    LY: 'LY', LBY: 'LY', LIBYA: 'LY', 'ليبيا': 'LY', 'ليبي': 'LY'
+    // Jordan
+    JO: 'JO', AMM: 'JO', SAL: 'JO',
+    // Palestine
+    PS: 'PS', JER: 'PS',
+    // Lebanon
+    LB: 'LB', BEI: 'LB',
+    // Syria
+    SY: 'SY', DAM: 'SY', ALE: 'SY',
+    // Egypt
+    EG: 'EG', CAI: 'EG', ALX: 'EG', ASW: 'EG',
+    // Iraq
+    IQ: 'IQ', BAG: 'IQ', BAS: 'IQ', MOS: 'IQ',
+    // Gulf
+    SA: 'SA', RIY: 'SA', JED: 'SA',
+    KW: 'KW', BH: 'BH',
+    QA: 'QA', DOH: 'QA',
+    AE: 'AE',
+    OM: 'OM', MUS: 'OM',
+    // Maghreb
+    MA: 'MA', RAB: 'MA', FES: 'MA',
+    DZ: 'DZ', ALG: 'DZ',
+    TN: 'TN', TUN: 'TN', SFA: 'TN',
+    LY: 'LY', TRI: 'LY', BEN: 'LY'
   };
 
   function extractCode(d) {
     if (!d) return '';
-    const val = typeof d === 'string'
-      ? d
-      : (d.code || d.dialectCode || d.dialect_code || d.isoCode || d.nameAr || d.nameEn || d.name || '');
-    const key = String(val).trim().toUpperCase();
-    return CODE_ALIASES[key] || CODE_ALIASES[String(val).trim()] || '';
+    const key = String(d).trim().toUpperCase();
+    return CODE_ALIASES[key] || '';
   }
 
   function mapApiEntry(raw) {
-    const id = String(raw.id || raw.entryId || raw.entry_id || Math.random().toString(36).slice(2));
-    const entry_text = raw.headword || raw.entry_text || raw.entryText || raw.word || '';
-    const sensesRaw = raw.senses || [];
+    const id = String(raw.senseId || raw.entryId || raw.id || Math.random().toString(36).slice(2));
+    const entry_text = raw.headword || raw.entry_text || '';
+    const rawCodes = Array.isArray(raw.dialectCodes) ? raw.dialectCodes : [raw.dialectCode || ''];
+    const codes = [...new Set(rawCodes.map(extractCode).filter(c => COUNTRIES[c]))];
+    const finalCodes = codes.length ? codes : ['JO'];
 
-    const senses = sensesRaw.length ? sensesRaw.map(s => {
-      const rawCodes = s.countries || s.dialects || s.dialectCodes || [raw.dialectCode || raw.dialect_code || 'JO'];
-      const codes = (Array.isArray(rawCodes) ? rawCodes : [rawCodes]).map(extractCode).filter(c => COUNTRIES[c]);
-      return {
-        tone: s.tone || raw.tone || 'محايد',
-        pos: s.pos || s.partOfSpeech || 'تعبير',
-        gloss_ar: s.definitionAr || s.definition_ar || s.gloss_ar || s.meaning_msa || s.meaningMsa || '',
-        gloss_en: s.definitionEn || s.definition_en || s.gloss_en || s.meaning_en || s.meaningEn || '',
-        countries: codes.length ? codes : ['JO'],
-        examples: (s.examples || []).map(x => ({
-          country: extractCode(x.country || x.dialectCode || x.dialect_code) || codes[0] || 'JO',
-          dialect: x.exampleText || x.example_text || x.dialect || x.sentence || '',
-          msa_translation: x.msaTranslation || x.msa_translation || '',
-          en: x.en || x.enTranslation || ''
-        }))
-      };
-    }) : [
-      S(
-        raw.tone || 'محايد',
-        raw.pos || 'تعبير',
-        raw.definitionAr || raw.definition_ar || raw.meaning_msa || raw.meaningMsa || '',
-        raw.definitionEn || raw.definition_en || raw.meaning_en || raw.meaningEn || '',
-        [extractCode(raw.dialectCode || raw.dialect_code) || 'JO'],
-        raw.exampleText || raw.example_text
-          ? [X(extractCode(raw.dialectCode || raw.dialect_code) || 'JO', raw.exampleText || raw.example_text, raw.msaTranslation || raw.msa_translation || '', '')]
-          : []
-      )
-    ];
+    const glossAr = raw.definitionAr || raw.glossEn || '—';
+    const glossEn = raw.glossEn || raw.definitionEn || '';
+    const examples = raw.exampleText
+      ? [X(finalCodes[0], raw.exampleText, raw.msaTranslation || '', '')]
+      : [];
 
     return {
       id,
       entry_text,
-      normalized: raw.normalized || norm(entry_text),
-      root: raw.root || '—',
-      origin: raw.origin || 'من قاعدة بيانات أطلس اللهجات العربية.',
-      senses,
-      equiv: raw.equiv || {}
+      normalized: raw.normalizedText || norm(entry_text),
+      root: '—',
+      origin: raw.dialectNamesAr && raw.dialectNamesAr.length
+        ? 'المدن المسجّلة: ' + raw.dialectNamesAr.join('، ')
+        : 'من قاعدة بيانات أطلس اللهجات العربية.',
+      senses: [S(raw.tone || 'محايد', 'تعبير', glossAr, glossEn, finalCodes, examples)],
+      equiv: {}
     };
   }
+
 
   async function loadFromApi() {
     try {
