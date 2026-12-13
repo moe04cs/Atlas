@@ -221,24 +221,44 @@ window.AtlasData = (function () {
   const entryCount = n => (n === 0 ? 'لا مداخل' : n === 1 ? 'مدخل واحد' : n === 2 ? 'مدخلان' : n <= 10 ? n + ' مداخل' : n + ' مدخلاً');
 
   /* ============ LIVE RENDER API INTEGRATION ============ */
+function extractCode(d) {
+    if (!d) return '';
+    if (typeof d === 'string') return d.toUpperCase();
+    return String(d.code || d.dialectCode || d.dialect_code || d.isoCode || '').toUpperCase();
+  }
+
   function mapApiEntry(raw) {
-    const id = String(raw.id || raw.entry_id || raw.entryId || Math.random().toString(36).slice(2));
-    const entry_text = raw.entry_text || raw.entryText || raw.word || '';
+    const id = String(raw.id || raw.entryId || raw.entry_id || Math.random().toString(36).slice(2));
+    const entry_text = raw.headword || raw.entry_text || raw.entryText || raw.word || '';
     const sensesRaw = raw.senses || [];
-    const senses = sensesRaw.length ? sensesRaw.map(s => ({
-      tone: s.tone || 'محايد',
-      pos: s.pos || 'تعبير',
-      gloss_ar: s.gloss_ar || s.meaning_msa || s.meaningMsa || s.glossAr || '',
-      gloss_en: s.gloss_en || s.meaning_en || s.meaningEn || s.glossEn || '',
-      countries: (s.countries || s.dialects || ['JO']).map(c => String(c).toUpperCase()).filter(c => COUNTRIES[c]),
-      examples: (s.examples || []).map(x => ({
-        country: String(x.country || x.dialect_code || 'JO').toUpperCase(),
-        dialect: x.dialect || x.example_text || x.exampleText || '',
-        msa_translation: x.msa_translation || x.msaTranslation || '',
-        en: x.en || ''
-      }))
-    })) : [
-      S('محايد', 'تعبير', raw.meaning_msa || raw.meaningMsa || '', raw.meaning_en || raw.meaningEn || '', [String(raw.dialect_code || 'JO').toUpperCase()], [])
+
+    const senses = sensesRaw.length ? sensesRaw.map(s => {
+      const rawCodes = s.countries || s.dialects || s.dialectCodes || [raw.dialectCode || raw.dialect_code || 'JO'];
+      const codes = (Array.isArray(rawCodes) ? rawCodes : [rawCodes]).map(extractCode).filter(c => COUNTRIES[c]);
+      return {
+        tone: s.tone || raw.tone || 'محايد',
+        pos: s.pos || s.partOfSpeech || 'تعبير',
+        gloss_ar: s.definitionAr || s.definition_ar || s.gloss_ar || s.meaning_msa || s.meaningMsa || '',
+        gloss_en: s.definitionEn || s.definition_en || s.gloss_en || s.meaning_en || s.meaningEn || '',
+        countries: codes.length ? codes : ['JO'],
+        examples: (s.examples || []).map(x => ({
+          country: extractCode(x.country || x.dialectCode || x.dialect_code) || codes[0] || 'JO',
+          dialect: x.exampleText || x.example_text || x.dialect || x.sentence || '',
+          msa_translation: x.msaTranslation || x.msa_translation || '',
+          en: x.en || x.enTranslation || ''
+        }))
+      };
+    }) : [
+      S(
+        raw.tone || 'محايد',
+        raw.pos || 'تعبير',
+        raw.definitionAr || raw.definition_ar || raw.meaning_msa || raw.meaningMsa || '',
+        raw.definitionEn || raw.definition_en || raw.meaning_en || raw.meaningEn || '',
+        [extractCode(raw.dialectCode || raw.dialect_code) || 'JO'],
+        raw.exampleText || raw.example_text
+          ? [X(extractCode(raw.dialectCode || raw.dialect_code) || 'JO', raw.exampleText || raw.example_text, raw.msaTranslation || raw.msa_translation || '', '')]
+          : []
+      )
     ];
 
     return {
