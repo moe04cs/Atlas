@@ -221,10 +221,32 @@ window.AtlasData = (function () {
   const entryCount = n => (n === 0 ? 'لا مداخل' : n === 1 ? 'مدخل واحد' : n === 2 ? 'مدخلان' : n <= 10 ? n + ' مداخل' : n + ' مدخلاً');
 
   /* ============ LIVE RENDER API INTEGRATION ============ */
-function extractCode(d) {
+const CODE_ALIASES = {
+    JO: 'JO', JOR: 'JO', JORDAN: 'JO', 'الأردن': 'JO', 'الاردن': 'JO', 'أردني': 'JO', 'اردني': 'JO',
+    PS: 'PS', PSE: 'PS', PALESTINE: 'PS', 'فلسطين': 'PS', 'فلسطيني': 'PS',
+    LB: 'LB', LBN: 'LB', LEBANON: 'LB', 'لبنان': 'LB', 'لبناني': 'LB',
+    SY: 'SY', SYR: 'SY', SYRIA: 'SY', 'سوريا': 'SY', 'سوري': 'SY', LEVANT: 'SY', LEV: 'SY', 'شامي': 'SY', 'بلاد الشام': 'SY',
+    EG: 'EG', EGY: 'EG', EGYPT: 'EG', EGYPTIAN: 'EG', 'مصر': 'EG', 'مصري': 'EG', 'مصرية': 'EG',
+    IQ: 'IQ', IRQ: 'IQ', IRAQ: 'IQ', IRAQI: 'IQ', 'العراق': 'IQ', 'عراقي': 'IQ', 'عراقية': 'IQ',
+    SA: 'SA', SAU: 'SA', SAUDI: 'SA', GULF: 'SA', GLF: 'SA', 'السعودية': 'SA', 'سعودي': 'SA', 'خليجي': 'SA', 'الخليج': 'SA',
+    KW: 'KW', KWT: 'KW', KUWAIT: 'KW', 'الكويت': 'KW', 'كويتي': 'KW',
+    BH: 'BH', BHR: 'BH', BAHRAIN: 'BH', 'البحرين': 'BH', 'بحريني': 'BH',
+    QA: 'QA', QAT: 'QA', QATAR: 'QA', 'قطر': 'QA', 'قطري': 'QA',
+    AE: 'AE', ARE: 'AE', UAE: 'AE', 'الإمارات': 'AE', 'الامارات': 'AE', 'إماراتي': 'AE',
+    OM: 'OM', OMN: 'OM', OMAN: 'OM', 'عمان': 'OM', 'عُمان': 'OM', 'عماني': 'OM',
+    MA: 'MA', MAR: 'MA', MOROCCO: 'MA', MOROCCAN: 'MA', MAGHREB: 'MA', 'المغرب': 'MA', 'مغربي': 'MA', 'المغرب العربي': 'MA',
+    DZ: 'DZ', DZA: 'DZ', ALGERIA: 'DZ', 'الجزائر': 'DZ', 'جزائري': 'DZ',
+    TN: 'TN', TUN: 'TN', TUNISIA: 'TN', 'تونس': 'TN', 'تونسي': 'TN',
+    LY: 'LY', LBY: 'LY', LIBYA: 'LY', 'ليبيا': 'LY', 'ليبي': 'LY'
+  };
+
+  function extractCode(d) {
     if (!d) return '';
-    if (typeof d === 'string') return d.toUpperCase();
-    return String(d.code || d.dialectCode || d.dialect_code || d.isoCode || '').toUpperCase();
+    const val = typeof d === 'string'
+      ? d
+      : (d.code || d.dialectCode || d.dialect_code || d.isoCode || d.nameAr || d.nameEn || d.name || '');
+    const key = String(val).trim().toUpperCase();
+    return CODE_ALIASES[key] || CODE_ALIASES[String(val).trim()] || '';
   }
 
   function mapApiEntry(raw) {
