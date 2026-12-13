@@ -638,6 +638,14 @@ button {
 .map .city.lit .dot {
   fill: var(--amber);
 }
+.map .city.lit .dot {
+  fill: var(--amber);
+  stroke: var(--fg);
+  stroke-width: 2;
+}
+.map .city.lit text {
+  fill: var(--amber);
+}
 .map .city.sel .dot {
   stroke: var(--amber);
   stroke-width: 2.5;

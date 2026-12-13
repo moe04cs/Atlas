@@ -295,7 +295,15 @@ window.AtlasData = (function () {
       await fetch(`${API_BASE_URL}/entries`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+          headword: payload.entry_text,
+          definitionAr: payload.gloss_ar,
+          definitionEn: payload.gloss_en || '',
+          dialectCode: payload.country,
+          tone: payload.tone,
+          exampleText: payload.example,
+          msaTranslation: payload.msa
+        })
       });
     } catch (err) {
       console.warn('POST to Render API failed (saved in current session):', err);

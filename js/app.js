@@ -28,7 +28,15 @@
   };
 
   const hero = { slide: 0, m: 0, r: 0, p: 0, playing: !matchMedia('(prefers-reduced-motion: reduce)').matches };
-  const explore = { tab: 'compare', regA: 'levant', regB: 'maghreb', quiz: null };
+  const explore = {
+    tab: 'compare',
+    regA: 'levant',
+    regB: 'maghreb',
+    compareOrder: D.MEANINGS.map((_, i) => i),
+    quizRegion: 'all',
+    quizStarted: false,
+    quiz: null
+  };
 
   /* ============ DERIVED HELPERS ============ */
   const toneOk = s => !state.tones.size || state.tones.has(s.tone);
@@ -135,13 +143,19 @@
   }
 
   /* ============ QUIZ GENERATOR ============ */
-  function nextQuizQuestion() {
-    const pool = D.ENTRIES.filter(e => e.senses.length > 0);
+function nextQuizQuestion() {
+    const allWithSenses = D.ENTRIES.filter(e => e.senses.length > 0);
+    const filtered = explore.quizRegion === 'all'
+      ? allWithSenses
+      : allWithSenses.filter(e => D.entryRegions(e).includes(explore.quizRegion));
+    const pool = filtered.length ? filtered : allWithSenses;
+
     const pick = pool[Math.floor(Math.random() * pool.length)];
-    const sense = pick.senses[0];
-    const reg = D.regionsOf(sense)[0] || 'levant';
-    const wrong = pool.filter(e => e.id !== pick.id).sort(() => Math.random() - 0.5).slice(0, 3).map(e => e.senses[0].gloss_ar);
+    const sense = pick.senses.find(s => explore.quizRegion === 'all' || D.regionsOf(s).includes(explore.quizRegion)) || pick.senses[0];
+    const reg = explore.quizRegion === 'all' ? (D.regionsOf(sense)[0] || 'levant') : explore.quizRegion;
+    const wrong = allWithSenses.filter(e => e.id !== pick.id).sort(() => Math.random() - 0.5).slice(0, 3).map(e => e.senses[0].gloss_ar);
     const options = [sense.gloss_ar, ...wrong].sort(() => Math.random() - 0.5);
+
     explore.quiz = {
       word: pick.entry_text,
       region: reg,
@@ -278,6 +292,10 @@
       render();
     } else if (t.hasAttribute('data-fx')) resetMapAndFilters();
     else if (t.hasAttribute('data-fd')) { $('filters').hidden = true; $('filterBtn').setAttribute('aria-expanded', 'false'); $('split').scrollIntoView({ behavior: 'smooth' }); }
+    else if (t.hasAttribute('data-cmp-shuffle')) { explore.compareOrder.sort(() => Math.random() - 0.5); U.renderExplore(explore); }
+    else if (d.quizReg) { explore.quizRegion = d.quizReg; U.renderExplore(explore); }
+    else if (t.hasAttribute('data-quiz-start')) { explore.quiz = null; explore.quizStarted = true; nextQuizQuestion(); U.renderExplore(explore); }
+    else if (t.hasAttribute('data-quiz-change')) { explore.quizStarted = false; U.renderExplore(explore); }
   });
 
   // Hero clicks

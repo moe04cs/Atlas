@@ -197,22 +197,29 @@ window.AtlasUI = (function () {
       </div>`;
   }
 
-  /* ---- 5. EXPLORE & COMPARE MODAL (COMPARE + QUIZ) ---- */
+/* ---- 5. EXPLORE & COMPARE MODAL (COMPARE + QUIZ) ---- */
   function renderExplore(exploreState) {
     const body = $('exploreBody');
-    document.querySelectorAll('[data-etab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.etab === exploreState.tab));
+    document.querySelectorAll('[data-etab]').forEach(b =>
+      b.setAttribute('aria-pressed', b.dataset.etab === exploreState.tab)
+    );
 
     if (exploreState.tab === 'compare') {
       const a = exploreState.regA, b = exploreState.regB;
       const idxA = D.RKEYS.indexOf(a), idxB = D.RKEYS.indexOf(b);
       const opts = sel => D.RKEYS.map(r => `<option value="${r}"${r === sel ? ' selected' : ''}>${D.REGIONS[r]}</option>`).join('');
+      const rows = exploreState.compareOrder.map(i => D.MEANINGS[i]).filter(Boolean);
+
       body.innerHTML = `
         <div class="compare-pick">
           <select id="cmpA" aria-label="المنطقة الأولى">${opts(a)}</select>
           <span class="badge plain">مقابل</span>
           <select id="cmpB" aria-label="المنطقة الثانية">${opts(b)}</select>
         </div>
-        ${D.MEANINGS.map(m => `
+        <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
+          <button type="button" class="btn" data-cmp-shuffle>تبديل عشوائي للكلمات</button>
+        </div>
+        ${rows.map(m => `
           <div class="compare-row">
             <div><strong>${m.w[idxA]}</strong><div class="hint">«${m.ex[idxA]}»</div></div>
             <span class="badge">${m.name}</span>
@@ -221,11 +228,32 @@ window.AtlasUI = (function () {
       return;
     }
 
-    // Quiz tab
+    // Quiz tab — Step 1: Choose dialect before playing
+    if (!exploreState.quizStarted) {
+      body.innerHTML = `
+        <div class="quiz-box">
+          <h3>اختر اللهجة التي تريد اختبار نفسك فيها</h3>
+          <p class="hint" style="margin-top:4px">يمكنك اختيار منطقة محددة أو اختبار نفسك في جميع اللهجات العربية.</p>
+          <div class="opts" style="justify-content:center;margin-top:16px">
+            <button type="button" class="opt" data-quiz-reg="all" aria-pressed="${exploreState.quizRegion === 'all'}">كل اللهجات</button>
+            ${D.RKEYS.map(r => `<button type="button" class="opt" data-quiz-reg="${r}" aria-pressed="${exploreState.quizRegion === r}">${D.REGIONS[r]}</button>`).join('')}
+          </div>
+          <div style="margin-top:20px">
+            <button type="button" class="btn primary" data-quiz-start>ابدأ الاختبار</button>
+          </div>
+        </div>`;
+      return;
+    }
+
+    // Quiz tab — Step 2: Active question
     const q = exploreState.quiz;
     body.innerHTML = `
       <div class="quiz-box">
-        <div class="hint">النتيجة: <b>${q.score}</b> من <b>${q.total}</b></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <span class="badge">${exploreState.quizRegion === 'all' ? 'كل اللهجات' : D.REGIONS[exploreState.quizRegion]}</span>
+          <span class="hint">النتيجة: <b>${q.score}</b> من <b>${q.total}</b></span>
+          <button type="button" class="h-link" data-quiz-change>تغيير اللهجة</button>
+        </div>
         <p style="margin-top:8px">ما معنى الكلمة التالية في <b>${D.REGIONS[q.region]}</b>؟</p>
         <div class="quiz-word">${D.esc(q.word)}</div>
         <div class="quiz-opts">

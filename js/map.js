@@ -337,35 +337,37 @@ window.AtlasMap = (function () {
     const litCodes = activeSense ? activeSense.countries : [];
     const litRegions = activeSense ? D.regionsOf(activeSense) : [];
 
-    // 1. Regions layer
+// 1. Regions layer (only light up macro-region if no specific countries are lit)
     $('map').querySelectorAll('.reg').forEach(g => {
       const k = g.dataset.region;
       g.style.setProperty('--d', (0.08 + 0.62 * counts[k] / max).toFixed(2));
       const picked = drillRegion === k || [...selectedCountries].some(c => D.COUNTRIES[c][1] === k);
       g.classList.toggle('sel', picked);
-      g.classList.toggle('lit', !drillRegion && litRegions.includes(k));
-      g.classList.toggle('dim', !!drillRegion && drillRegion !== k);
+      g.classList.toggle('lit', false);
+      g.classList.toggle('dim', (!!drillRegion && drillRegion !== k) || (!drillRegion && litCodes.length > 0 && !litRegions.includes(k)));
     });
     D.RKEYS.forEach(k => {
       const el = $('map').querySelector(`[data-n="${k}"]`);
       if (el) el.textContent = D.entryCount(counts[k]);
     });
 
-    // 2. Countries layer (visible when drilled into a region OR when a word is open)
+    // 2. Countries layer — show whenever drilled into a region OR highlighted by the open word
     $('map').querySelectorAll('.ctry').forEach(g => {
       const cc = g.dataset.country;
       const inDrill = drillRegion && g.dataset.creg === drillRegion;
-      g.hidden = !inDrill;
+      const isLit = litCodes.includes(cc);
+      g.hidden = !(inDrill || isLit);
       g.classList.toggle('sel', drillCountry === cc || selectedCountries.has(cc));
-      g.classList.toggle('lit', litCodes.includes(cc));
+      g.classList.toggle('lit', isLit);
     });
 
-    // 3. Cities layer (force-show cities of the drilled country)
+    // 3. Cities layer — highlight & show city names for both drilled and lit countries
     $('map').querySelectorAll('.city').forEach(g => {
       const cc = g.dataset.cc;
-      g.classList.toggle('lit', litCodes.includes(cc));
+      const isLit = litCodes.includes(cc);
+      g.classList.toggle('lit', isLit);
       g.classList.toggle('sel', selectedCountries.has(cc));
-      g.classList.toggle('force-show', drillCountry === cc);
+      g.classList.toggle('force-show', drillCountry === cc || isLit);
       g.classList.toggle('off', (drillCountry && drillCountry !== cc) || (selectedCountries.size > 0 && !selectedCountries.has(cc)));
     });
 
