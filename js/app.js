@@ -111,8 +111,8 @@
   function goToEntry(id, senseIdx) {
     closeSpotlight();
     state.q = '';
-    $('q').value = '';
-    $('clearQ').hidden = true;
+    if ($('q')) $('q').value = '';
+    if ($('clearQ')) $('clearQ').hidden = true;
     state.drillRegion = null;
     state.drillCountry = null;
     state.countries.clear();
@@ -129,6 +129,7 @@
   /* ============ SPOTLIGHT SEARCH ============ */
   function openSpotlight() {
     state.spotOpen = true;
+    if (!$('spotlight')) return;
     $('spotlight').hidden = false;
     document.body.classList.add('spot-open');
     const items = matches();
@@ -138,7 +139,7 @@
 
   function closeSpotlight() {
     state.spotOpen = false;
-    $('spotlight').hidden = true;
+    if ($('spotlight')) $('spotlight').hidden = true;
     document.body.classList.remove('spot-open');
   }
 
@@ -174,7 +175,7 @@ function nextQuizQuestion() {
     $('nwErr').hidden = true;
     $('nwCountry').innerHTML = Object.entries(D.COUNTRIES).map(([c, [n]]) => `<option value="${c}">${n}</option>`).join('');
     $('nwTone').innerHTML = D.TONES.map(t => `<option value="${t}">${t}</option>`).join('');
-    if ($('q').value.trim()) $('nwWord').value = $('q').value.trim();
+    if ($('q') && $('q').value.trim()) $('nwWord').value = $('q').value.trim();
     $('suggestNew').showModal();
   }
 
@@ -218,36 +219,42 @@ function nextQuizQuestion() {
   }
 
   /* ============ EVENT WIRING ============ */
-  // Search & Spotlight
-  $('q').addEventListener('focus', openSpotlight);
-  $('q').addEventListener('input', () => {
-    state.q = D.norm($('q').value);
-    $('clearQ').hidden = !$('q').value;
-    openSpotlight();
-    render();
-  });
-  $('clearQ').addEventListener('click', () => {
-    $('q').value = '';
-    state.q = '';
-    $('clearQ').hidden = true;
-    render();
-    if (state.spotOpen) openSpotlight();
-  });
-  $('spotBackdrop').addEventListener('click', closeSpotlight);
-  $('spotClose').addEventListener('click', closeSpotlight);
-
-  $('spotList').addEventListener('mouseover', ev => {
-    const item = ev.target.closest('[data-spot-id]');
-    if (!item || item.dataset.spotId === state.spotActive) return;
-    state.spotActive = item.dataset.spotId;
-    U.renderSpotlight(matches(), state.spotActive, state.q);
-  });
-
-  $('spotlight').addEventListener('click', ev => {
-    const pick = ev.target.closest('[data-spot-id],[data-spot-open]');
-    if (pick) return goToEntry(pick.dataset.spotId || pick.dataset.spotOpen);
-    if (ev.target.closest('[data-open-new]')) openNewWordModal();
-  });
+  // Search & Spotlight (safe guards when using Command Palette instead)
+  if ($('q')) {
+    $('q').addEventListener('focus', openSpotlight);
+    $('q').addEventListener('input', () => {
+      state.q = D.norm($('q').value);
+      if ($('clearQ')) $('clearQ').hidden = !$('q').value;
+      openSpotlight();
+      render();
+    });
+  }
+  if ($('clearQ')) {
+    $('clearQ').addEventListener('click', () => {
+      if ($('q')) $('q').value = '';
+      state.q = '';
+      $('clearQ').hidden = true;
+      render();
+      if (state.spotOpen) openSpotlight();
+    });
+  }
+  if ($('spotBackdrop')) $('spotBackdrop').addEventListener('click', closeSpotlight);
+  if ($('spotClose')) $('spotClose').addEventListener('click', closeSpotlight);
+  if ($('spotList')) {
+    $('spotList').addEventListener('mouseover', ev => {
+      const item = ev.target.closest('[data-spot-id]');
+      if (!item || item.dataset.spotId === state.spotActive) return;
+      state.spotActive = item.dataset.spotId;
+      U.renderSpotlight(matches(), state.spotActive, state.q);
+    });
+  }
+  if ($('spotlight')) {
+    $('spotlight').addEventListener('click', ev => {
+      const pick = ev.target.closest('[data-spot-id],[data-spot-open]');
+      if (pick) return goToEntry(pick.dataset.spotId || pick.dataset.spotOpen);
+      if (ev.target.closest('[data-open-new]')) openNewWordModal();
+    });
+  }
 
   // Global delegated clicks
   document.addEventListener('click', ev => {
@@ -270,7 +277,7 @@ function nextQuizQuestion() {
       render();
     } else if (d.suggest) openSuggestModal(d.suggest);
     else if (d.goto) { if ($('explore').open) $('explore').close(); goToEntry(d.goto, d.gotoSense); }
-    else if (t.hasAttribute('data-reset')) { $('q').value = ''; state.q = ''; $('clearQ').hidden = true; resetMapAndFilters(); }
+    else if (t.hasAttribute('data-reset')) { if ($('q')) $('q').value = ''; state.q = ''; if ($('clearQ')) $('clearQ').hidden = true; resetMapAndFilters(); }
     else if (t.hasAttribute('data-close')) t.closest('dialog').close();
     else if (d.crumb === 'all') resetMapAndFilters();
     else if (d.crumb === 'region') selectRegion(d.val);
@@ -385,7 +392,7 @@ function nextQuizQuestion() {
       if ($('palette') && $('pq')) openPalette(); else if ($('q')) $('q').focus();
     } else if (ev.key === 'Escape' && state.spotOpen) {
       closeSpotlight();
-      $('q').blur();
+      if ($('q')) $('q').blur();
     }
   });
 
