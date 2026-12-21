@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>لوحة الإدارة والإشراف | معجم وأطلس اللهجات العربية</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap bar" style="grid-template-columns: auto 1fr auto">
+        <div class="brand">
+          <div>
+            <h1>لوحة الإدارة والإشراف</h1>
+            <small>معجم وأطلس اللهجات العربية</small>
+          </div>
+        </div>
+        <div></div>
+        <div class="actions">
+          <a href="index.html" class="btn">العودة إلى الأطلس</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap" style="padding-block: 24px 48px">
+      <!-- Shown if not logged in or role is USER -->
+      <div id="accessDenied" class="empty" hidden>
+        <h2>صلاحيات غير كافية</h2>
+        <p class="hint" style="margin-top: 6px">
+          هذه الصفحة مخصّصة للمشرفين والمدراء فقط.
+        </p>
+        <a href="index.html" class="btn primary" style="margin-top: 14px"
+          >العودة للصفحة الرئيسية</a
+        >
+      </div>
+
+      <!-- Shown for MODERATOR and ADMIN -->
+      <div id="dashContent" hidden>
+        <!-- Quick stats -->
+        <div
+          class="dash-stats"
+          style="
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
+            margin-bottom: 20px;
+          "
+        >
+          <div class="profile-card">
+            <span class="hint">كلمات قيد المراجعة</span>
+            <strong
+              id="statPending"
+              style="display: block; font-size: 28px; color: var(--amber)"
+              >0</strong
+            >
+          </div>
+          <div class="profile-card" id="statUsersCard" hidden>
+            <span class="hint">إجمالي المستخدمين</span>
+            <strong id="statUsers" style="display: block; font-size: 28px"
+              >0</strong
+            >
+          </div>
+          <div class="profile-card" id="statModsCard" hidden>
+            <span class="hint">المشرفون</span>
+            <strong
+              id="statMods"
+              style="display: block; font-size: 28px; color: var(--teal)"
+              >0</strong
+            >
+          </div>
+          <div class="profile-card" id="statBannedCard" hidden>
+            <span class="hint">محظورون</span>
+            <strong
+              id="statBanned"
+              style="display: block; font-size: 28px; color: var(--danger)"
+              >0</strong
+            >
+          </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="h-switch" style="margin-bottom: 16px">
+          <button
+            type="button"
+            class="chip"
+            data-dtab="pending"
+            aria-pressed="true"
+          >
+            المراجعة
+          </button>
+          <button
+            type="button"
+            class="chip"
+            data-dtab="users"
+            id="usersTabBtn"
+            aria-pressed="false"
+            hidden
+          >
+            إدارة المستخدمين والمشرفين
+          </button>
+        </div>
+
+        <!-- Pending Entries Tab -->
+        <section id="tabPending" class="profile-card">
+          <h2 style="font-size: 18px; margin-bottom: 12px">
+            الكلمات قيد المراجعة
+          </h2>
+          <div id="adminModList" class="mod-list"></div>
+          <p class="hint" id="adminModEmpty" hidden>
+            لا توجد كلمات قيد المراجعة حالياً.
+          </p>
+        </section>
+
+        <!-- Users Management Tab (ADMIN only) -->
+        <section id="tabUsers" class="profile-card" hidden>
+          <div
+            style="
+              display: flex;
+              flex-wrap: wrap;
+              justify-content: space-between;
+              align-items: center;
+              gap: 10px;
+              margin-bottom: 14px;
+            "
+          >
+            <h2 style="font-size: 18px">المستخدمون والمشرفون</h2>
+            <input
+              id="userSearch"
+              type="search"
+              placeholder="ابحث بالاسم أو البريد..."
+              style="
+                background: var(--bg);
+                border: 1px solid var(--line);
+                border-radius: 8px;
+                padding: 6px 12px;
+                min-width: 240px;
+              "
+            />
+          </div>
+          <div style="overflow-x: auto">
+            <table
+              class="dash-table"
+              style="width: 100%; border-collapse: collapse; font-size: 14px"
+            >
+              <thead>
+                <tr
+                  style="
+                    border-bottom: 1px solid var(--line);
+                    text-align: right;
+                    color: var(--muted);
+                  "
+                >
+                  <th style="padding: 10px 8px">المستخدم</th>
+                  <th style="padding: 10px 8px">البريد</th>
+                  <th style="padding: 10px 8px">النقاط</th>
+                  <th style="padding: 10px 8px">الصلاحية</th>
+                  <th style="padding: 10px 8px">الحالة</th>
+                  <th style="padding: 10px 8px">إجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="usersTbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <div class="toast" id="toast" role="status" hidden></div>
+
+    <script src="js/data.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/admin.js"></script>
+  </body>
+</html>

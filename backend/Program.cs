@@ -120,21 +120,12 @@ app.MapPut("/api/auth/theme", async (ThemePrefRequest req, ClaimsPrincipal princ
     return Results.Ok(new { themePref = req.ThemePref });
 }).RequireAuthorization();
 
-// 5. Existing Atlas Routes
+// 5. Atlas Routes
 app.MapGet("/api/dialects", async (AtlasQueries db) =>
     Results.Ok(await db.GetDialectsAsync()));
 
 app.MapGet("/api/entries", async (string? q, string? dialect, string? tone, string? status, int? limit, AtlasQueries db) =>
     Results.Ok(await db.SearchEntriesAsync(q, dialect, tone, status, limit)));
-
-app.MapPost("/api/entries", async (CreateEntryRequest req, AtlasQueries db) =>
-{
-    if (string.IsNullOrWhiteSpace(req.Headword) || string.IsNullOrWhiteSpace(req.DefinitionAr))
-        return Results.BadRequest(new { error = "Headword and DefinitionAr are required." });
-
-    var (entryId, senseId) = await db.CreateEntryAsync(req);
-    return Results.Created($"/api/entries/{entryId}", new { entryId, senseId, status = "PENDING" });
-});
 
 // Protected: only logged-in users can submit new entries
 app.MapPost("/api/entries", async (CreateEntryRequest req, ClaimsPrincipal principal, AtlasQueries db) =>
@@ -146,7 +137,7 @@ app.MapPost("/api/entries", async (CreateEntryRequest req, ClaimsPrincipal princ
     if (!int.TryParse(idClaim, out var userId))
         return Results.Unauthorized();
 
-    var (entryId, senseId) = await db.CreateEntryAsync(req);
+    var (entryId, senseId) = await db.CreateEntryAsync(req, userId);
     return Results.Created($"/api/entries/{entryId}", new { entryId, senseId, status = "PENDING", submittedBy = userId });
 }).RequireAuthorization();
 
@@ -181,6 +172,43 @@ app.MapPost("/api/mod/entries/{id:int}/reject", async (int id, ClaimsPrincipal p
 
     await db.UpdateEntryStatusAsync(id, "REJECTED");
     return Results.Ok(new { entryId = id, status = "REJECTED" });
+}).RequireAuthorization();
+
+// ============ ADMIN-ONLY USER MANAGEMENT ============
+app.MapGet("/api/admin/users", async (ClaimsPrincipal principal, AuthQueries auth) =>
+{
+    if (principal.FindFirstValue(ClaimTypes.Role) != "ADMIN")
+        return Results.Forbid();
+
+    return Results.Ok(await auth.GetAllUsersAsync());
+}).RequireAuthorization();
+
+app.MapPut("/api/admin/users/{id:int}/role", async (int id, RoleUpdateRequest req, ClaimsPrincipal principal, AuthQueries auth) =>
+{
+    if (principal.FindFirstValue(ClaimTypes.Role) != "ADMIN")
+        return Results.Forbid();
+
+    var allowed = new[] { "USER", "MODERATOR", "ADMIN" };
+    var nextRole = (req.Role ?? "").Trim().ToUpperInvariant();
+    if (!allowed.Contains(nextRole))
+        return Results.BadRequest(new { error = "Invalid role. Use USER, MODERATOR, or ADMIN." });
+
+    var ok = await auth.SetUserRoleAsync(id, nextRole);
+    return ok ? Results.Ok(new { userId = id, role = nextRole }) : Results.NotFound();
+}).RequireAuthorization();
+
+app.MapPut("/api/admin/users/{id:int}/ban", async (int id, BanUpdateRequest req, ClaimsPrincipal principal, AuthQueries auth) =>
+{
+    if (principal.FindFirstValue(ClaimTypes.Role) != "ADMIN")
+        return Results.Forbid();
+
+    // Prevent admin from accidentally banning themselves
+    var currentId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (int.TryParse(currentId, out var adminId) && adminId == id)
+        return Results.BadRequest(new { error = "لا يمكنك حظر حسابك الخاص." });
+
+    var ok = await auth.SetUserBannedAsync(id, req.IsBanned);
+    return ok ? Results.Ok(new { userId = id, isBanned = req.IsBanned }) : Results.NotFound();
 }).RequireAuthorization();
 
 app.Run();

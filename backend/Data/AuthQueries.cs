@@ -148,4 +148,56 @@ public class AuthQueries
         var result = await cmd.ExecuteScalarAsync();
         return result is int pts ? pts : 0;
     }
+    public async Task<List<object>> GetAllUsersAsync()
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+        const string sql = """
+        SELECT user_id, username, email, role, points, is_banned
+        FROM users
+        ORDER BY
+            CASE role WHEN 'ADMIN' THEN 1 WHEN 'MODERATOR' THEN 2 ELSE 3 END,
+            points DESC,
+            user_id ASC;
+        """;
+
+        var list = new List<object>();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            list.Add(new
+            {
+                userId = reader.GetInt32(0),
+                username = reader.GetString(1),
+                email = reader.GetString(2),
+                role = reader.GetString(3),
+                points = reader.GetInt32(4),
+                isBanned = reader.GetBoolean(5)
+            });
+        }
+        return list;
+    }
+
+    public async Task<bool> SetUserRoleAsync(int userId, string newRole)
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+        const string sql = "UPDATE users SET role = @role WHERE user_id = @userId;";
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("userId", userId);
+        cmd.Parameters.AddWithValue("role", newRole);
+        return await cmd.ExecuteNonQueryAsync() > 0;
+    }
+
+    public async Task<bool> SetUserBannedAsync(int userId, bool isBanned)
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+        const string sql = "UPDATE users SET is_banned = @isBanned WHERE user_id = @userId;";
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("userId", userId);
+        cmd.Parameters.AddWithValue("isBanned", isBanned);
+        return await cmd.ExecuteNonQueryAsync() > 0;
+    }
 }

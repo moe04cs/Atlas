@@ -16,3 +16,5 @@ public record UserDto(
 );
 
 public record AuthResponse(string Token, UserDto User);
+public record RoleUpdateRequest(string Role);
+public record BanUpdateRequest(bool IsBanned);

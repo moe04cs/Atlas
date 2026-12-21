@@ -1,0 +1,186 @@
+(function () {
+  'use strict';
+
+  const A = window.AtlasAuth;
+  const $ = id => document.getElementById(id);
+  let allUsers = [];
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 3000);
+  }
+
+  function esc(s) {
+    return String(s || '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  }
+
+  // Tab switching
+  document.querySelectorAll('[data-dtab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.dtab;
+      document.querySelectorAll('[data-dtab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dtab === tab));
+      $('tabPending').hidden = tab !== 'pending';
+      $('tabUsers').hidden = tab !== 'users';
+    });
+  });
+
+  async function loadPending() {
+    try {
+      const res = await A.authFetch('/mod/pending');
+      if (!res.ok) return;
+      const items = await res.json();
+      $('statPending').textContent = items.length;
+      const list = $('adminModList');
+      list.innerHTML = '';
+      $('adminModEmpty').hidden = items.length > 0;
+
+      items.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'mod-item';
+        row.innerHTML = `
+          <div>
+            <strong>${esc(item.headword)}</strong>
+            <div class="hint">${esc(item.submittedByUsername || 'مستخدم')}</div>
+          </div>
+          <div class="mod-actions">
+            <button type="button" class="btn primary" data-approve="${item.entryId}">قبول</button>
+            <button type="button" class="btn" data-reject="${item.entryId}">رفض</button>
+          </div>
+        `;
+        list.appendChild(row);
+      });
+
+      list.querySelectorAll('[data-approve]').forEach(btn =>
+        btn.addEventListener('click', async () => {
+          await A.authFetch(`/mod/entries/${btn.dataset.approve}/approve`, { method: 'POST' });
+          toast('تم قبول الكلمة ومنح النقاط');
+          loadPending();
+        })
+      );
+      list.querySelectorAll('[data-reject]').forEach(btn =>
+        btn.addEventListener('click', async () => {
+          await A.authFetch(`/mod/entries/${btn.dataset.reject}/reject`, { method: 'POST' });
+          toast('تم رفض الكلمة');
+          loadPending();
+        })
+      );
+    } catch (e) {
+      console.warn('Failed to load pending queue', e);
+    }
+  }
+
+  function renderUsers(list, currentUserId) {
+    const tbody = $('usersTbody');
+    tbody.innerHTML = '';
+    list.forEach(u => {
+      const isSelf = u.userId === currentUserId;
+      const tr = document.createElement('tr');
+      tr.style.borderBottom = '1px solid var(--line)';
+      tr.innerHTML = `
+        <td style="padding:10px 8px"><strong>${esc(u.username)}</strong>${isSelf ? ' <span class="hint">(أنت)</span>' : ''}</td>
+        <td style="padding:10px 8px"><span class="ltr">${esc(u.email)}</span></td>
+        <td style="padding:10px 8px">${u.points}</td>
+        <td style="padding:10px 8px">
+          <select data-role-for="${u.userId}" ${isSelf ? 'disabled' : ''} style="background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px">
+            <option value="USER" ${u.role === 'USER' ? 'selected' : ''}>مستخدم</option>
+            <option value="MODERATOR" ${u.role === 'MODERATOR' ? 'selected' : ''}>مشرف</option>
+            <option value="ADMIN" ${u.role === 'ADMIN' ? 'selected' : ''}>مدير</option>
+          </select>
+        </td>
+        <td style="padding:10px 8px">
+          ${u.isBanned ? '<span class="badge warn" style="color:var(--danger)">محظور</span>' : '<span class="badge">نشط</span>'}
+        </td>
+        <td style="padding:10px 8px">
+          ${isSelf ? '<span class="hint">—</span>' : `
+            <button type="button" class="btn" data-ban-for="${u.userId}" data-banned="${u.isBanned}" style="min-height:34px;padding:4px 10px;${u.isBanned ? '' : 'color:var(--danger)'}">
+              ${u.isBanned ? 'فك الحظر' : 'حظر'}
+            </button>
+          `}
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    tbody.querySelectorAll('[data-role-for]').forEach(sel =>
+      sel.addEventListener('change', async () => {
+        const res = await A.authFetch(`/admin/users/${sel.dataset.roleFor}/role`, {
+          method: 'PUT',
+          body: JSON.stringify({ role: sel.value })
+        });
+        if (res.ok) {
+          toast('تم تحديث الصلاحية');
+          loadUsers(currentUserId);
+        } else {
+          toast('تعذّر تحديث الصلاحية');
+        }
+      })
+    );
+
+    tbody.querySelectorAll('[data-ban-for]').forEach(btn =>
+      btn.addEventListener('click', async () => {
+        const nextBanned = btn.dataset.banned !== 'true';
+        const res = await A.authFetch(`/admin/users/${btn.dataset.banFor}/ban`, {
+          method: 'PUT',
+          body: JSON.stringify({ isBanned: nextBanned })
+        });
+        if (res.ok) {
+          toast(nextBanned ? 'تم حظر المستخدم' : 'تم فك الحظر عن المستخدم');
+          loadUsers(currentUserId);
+        } else {
+          toast('تعذّر تغيير حالة الحظر');
+        }
+      })
+    );
+  }
+
+  async function loadUsers(currentUserId) {
+    try {
+      const res = await A.authFetch('/admin/users');
+      if (!res.ok) return;
+      allUsers = await res.json();
+      $('statUsers').textContent = allUsers.length;
+      $('statMods').textContent = allUsers.filter(u => u.role === 'MODERATOR').length;
+      $('statBanned').textContent = allUsers.filter(u => u.isBanned).length;
+      renderUsers(allUsers, currentUserId);
+    } catch (e) {
+      console.warn('Failed to load users', e);
+    }
+  }
+
+  if ($('userSearch')) {
+    $('userSearch').addEventListener('input', () => {
+      const q = $('userSearch').value.trim().toLowerCase();
+      const filtered = allUsers.filter(u =>
+        u.username.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+      );
+      const me = A.getUser();
+      renderUsers(filtered, me ? me.userId : null);
+    });
+  }
+
+  async function init() {
+    await A.refreshMe();
+    const u = A.getUser();
+    if (!u || (u.role !== 'MODERATOR' && u.role !== 'ADMIN')) {
+      $('accessDenied').hidden = false;
+      return;
+    }
+    $('dashContent').hidden = false;
+    loadPending();
+
+    if (u.role === 'ADMIN') {
+      $('usersTabBtn').hidden = false;
+      $('statUsersCard').hidden = false;
+      $('statModsCard').hidden = false;
+      $('statBannedCard').hidden = false;
+      loadUsers(u.userId);
+    }
+  }
+
+  init();
+})();

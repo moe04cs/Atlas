@@ -156,12 +156,12 @@ public class AtlasQueries
   }
 
   // 3. Insert a new community slang submission across 3-4 tables in one transaction
-  public async Task<(int EntryId, int SenseId)> CreateEntryAsync(CreateEntryRequest req)
+  public async Task<(int EntryId, int SenseId)> CreateEntryAsync(CreateEntryRequest req, int? submittedBy = null)
   {
     string headword = req.Headword.Trim();
     string normalized = NormalizeArabic(headword);
     string slug = $"{normalized.Replace(' ', '-')}-{Guid.NewGuid().ToString("N")[..6]}";
-    string submittedBy = string.IsNullOrWhiteSpace(req.CreatedBy) ? "community_user" : req.CreatedBy.Trim();
+    string createdByLabel = string.IsNullOrWhiteSpace(req.CreatedBy) ? "community_user" : req.CreatedBy.Trim();
 
     await using var conn = await _dbFactory.CreateOpenConnectionAsync();
     await using var tx = await conn.BeginTransactionAsync();
@@ -173,8 +173,8 @@ public class AtlasQueries
                     SELECT entry_id FROM entries WHERE normalized_text = @normalized LIMIT 1
                 ),
                 inserted AS (
-                    INSERT INTO entries (slug, headword, normalized_text, entry_type, tone, status, created_by)
-                    SELECT @slug, @headword, @normalized, 'WORD', @tone, 'PENDING', @createdBy
+                    INSERT INTO entries (slug, headword, normalized_text, entry_type, tone, status, created_by, submitted_by)
+                    SELECT @slug, @headword, @normalized, 'WORD', @tone, 'PENDING', @createdBy, @submittedBy
                     WHERE NOT EXISTS (SELECT 1 FROM existing)
                     RETURNING entry_id
                 )
@@ -188,7 +188,8 @@ public class AtlasQueries
       entryCmd.Parameters.AddWithValue("@headword", headword);
       entryCmd.Parameters.AddWithValue("@normalized", normalized);
       entryCmd.Parameters.AddWithValue("@tone", (object?)req.Tone?.Trim() ?? DBNull.Value);
-      entryCmd.Parameters.AddWithValue("@createdBy", submittedBy);
+      entryCmd.Parameters.AddWithValue("@createdBy", createdByLabel);
+      entryCmd.Parameters.AddWithValue("@submittedBy", submittedBy.HasValue ? submittedBy.Value : DBNull.Value);
       int entryId = Convert.ToInt32(await entryCmd.ExecuteScalarAsync());
 
       const string senseSql = """
@@ -207,7 +208,7 @@ public class AtlasQueries
       senseCmd.Parameters.AddWithValue("@entryId", entryId);
       senseCmd.Parameters.AddWithValue("@definitionAr", req.DefinitionAr.Trim());
       senseCmd.Parameters.AddWithValue("@glossEn", (object?)req.GlossEn?.Trim() ?? DBNull.Value);
-      senseCmd.Parameters.AddWithValue("@createdBy", submittedBy);
+      senseCmd.Parameters.AddWithValue("@createdBy", createdByLabel);
       int senseId = Convert.ToInt32(await senseCmd.ExecuteScalarAsync());
 
       const string sdSql = """
@@ -218,7 +219,7 @@ public class AtlasQueries
       await using var sdCmd = new NpgsqlCommand(sdSql, conn, tx);
       sdCmd.Parameters.AddWithValue("@senseId", senseId);
       sdCmd.Parameters.AddWithValue("@dialectId", req.DialectId);
-      sdCmd.Parameters.AddWithValue("@createdBy", submittedBy);
+      sdCmd.Parameters.AddWithValue("@createdBy", createdByLabel);
       int senseDialectId = Convert.ToInt32(await sdCmd.ExecuteScalarAsync());
 
       if (!string.IsNullOrWhiteSpace(req.ExampleText))
@@ -231,7 +232,7 @@ public class AtlasQueries
         exCmd.Parameters.AddWithValue("@sdId", senseDialectId);
         exCmd.Parameters.AddWithValue("@exText", req.ExampleText.Trim());
         exCmd.Parameters.AddWithValue("@msa", (object?)req.MsaTranslation?.Trim() ?? DBNull.Value);
-        exCmd.Parameters.AddWithValue("@createdBy", submittedBy);
+        exCmd.Parameters.AddWithValue("@createdBy", createdByLabel);
         await exCmd.ExecuteNonQueryAsync();
       }
 
@@ -260,6 +261,7 @@ public class AtlasQueries
 
     return Regex.Replace(text, @"\s+", " ");
   }
+
   public async Task<List<object>> GetPendingEntriesAsync()
   {
     await using var conn = await _dbFactory.CreateOpenConnectionAsync();
