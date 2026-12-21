@@ -312,6 +312,51 @@
     }
     const insideSearch = ev.composedPath().some(n => n.id === 'searchwrap');
     if (!insideSearch) openFilters(false);
+    const voteBtn = ev.target.closest('[data-vote]');
+    if (voteBtn) {
+      if (!A.isLoggedIn()) {
+        openAuthModal('login');
+        toast('يرجى تسجيل الدخول للتصويت');
+        return;
+      }
+      const entryId = voteBtn.dataset.id;
+      const clickedVote = Number(voteBtn.dataset.vote);
+      const nextVote = voteBtn.classList.contains('active') ? 0 : clickedVote;
+
+      A.authFetch(`/entries/${entryId}/vote`, {
+        method: 'POST',
+        body: JSON.stringify({ vote: nextVote })
+      }).then(async res => {
+        if (!res.ok) return toast('تعذّر تسجيل التصويت');
+        const data = await res.json();
+        const group = voteBtn.closest('.vote-group');
+        group.querySelector('[data-up]').textContent = data.upvotes;
+        group.querySelector('[data-down]').textContent = data.downvotes;
+        group.querySelector('[data-vote="1"]').classList.toggle('active', data.myVote === 1);
+        group.querySelector('[data-vote="-1"]').classList.toggle('active', data.myVote === -1);
+      });
+      return;
+    }
+
+    const reportBtn = ev.target.closest('[data-report]');
+    if (reportBtn) {
+      if (!A.isLoggedIn()) {
+        openAuthModal('login');
+        toast('يرجى تسجيل الدخول للإبلاغ');
+        return;
+      }
+      const reason = prompt('ما سبب الإبلاغ عن هذه الكلمة؟ (مثال: معنى خاطئ، كلمة مكررة، محتوى غير لائق)');
+      if (!reason || reason.trim().length < 3) return;
+
+      A.authFetch(`/entries/${reportBtn.dataset.report}/report`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason.trim() })
+      }).then(res => {
+        if (res.ok) toast('تم إرسال البلاغ للمراجعة، شكراً لك');
+        else toast('تعذّر إرسال البلاغ');
+      });
+      return;
+    }
 
     const t = ev.target.closest('[data-toggle],[data-sense],[data-suggest],[data-goto],[data-reset],[data-close],[data-nav],[data-country],[data-open-new],[data-cmp-shuffle],[data-more],[data-ft],[data-fc],[data-fr],[data-fx],[data-fd]');
     if (!t) return;
@@ -345,6 +390,7 @@
     else if (t.hasAttribute('data-fd')) { openFilters(false); $('split').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if (t.hasAttribute('data-cmp-shuffle')) { explore.compareOrder.sort(() => Math.random() - 0.5); U.renderExplore(explore); }
     else if (t.hasAttribute('data-more')) { state.limit += 100; render(); }
+    
   });
 
   // Hero clicks

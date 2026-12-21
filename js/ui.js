@@ -155,7 +155,20 @@ ${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><
           </div>
           ${senseHTML(e, i, state)}${eq.length ? `<div class="equiv">مقابلات المعنى الأساسي في مناطق أخرى<ul>${eq.map(([r, w]) => `<li class="${state.drillRegion === r ? 'on' : ''}"><small>${D.REGIONS[r]}</small>${D.esc(w)}</li>`).join('')}</ul></div>` : ''}
           ${mine.map(m => `<div class="pending"><span class="badge plain">اقتراحك، قيد المراجعة</span> <span class="hint">${m.kind} · ${D.COUNTRIES[m.country][0]}</span><p>${D.esc(m.text)}</p>${m.msa ? `<p class="hint">الفصحى: ${D.esc(m.msa)}</p>` : ''}</div>`).join('')}
-          <div class="card-actions"><button type="button" class="btn" data-suggest="${e.id}">اقترح تعديلاً أو أضف مثالاً</button></div>
+          <div class="card-actions">
+            <div class="vote-group" data-entry-id="${e.entryId || e.id}">
+              <button type="button" class="vote-btn${e.myVote === 1 ? ' active' : ''}" data-vote="1" data-id="${e.entryId || e.id}" aria-label="تأييد">
+                ▲ <span data-up>${e.upvotes || 0}</span>
+              </button>
+              <button type="button" class="vote-btn${e.myVote === -1 ? ' active down' : ''}" data-vote="-1" data-id="${e.entryId || e.id}" aria-label="معارضة">
+                ▼ <span data-down>${e.downvotes || 0}</span>
+              </button>
+              <button type="button" class="vote-btn report" data-report="${e.entryId || e.id}" aria-label="إبلاغ">
+                إبلاغ
+              </button>
+            </div>
+            <button type="button" class="btn" data-suggest="${e.id}">اقترح تعديلاً أو أضف مثالاً</button>
+          </div>
         </div>` : ''}
       </article>`;
     }).join('') + (visible.length > limit

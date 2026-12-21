@@ -210,5 +210,53 @@ app.MapPut("/api/admin/users/{id:int}/ban", async (int id, BanUpdateRequest req,
     var ok = await auth.SetUserBannedAsync(id, req.IsBanned);
     return ok ? Results.Ok(new { userId = id, isBanned = req.IsBanned }) : Results.NotFound();
 }).RequireAuthorization();
+// ============ VOTES & REPORTS ============
+app.MapPost("/api/entries/{id:int}/vote", async (int id, VoteRequest req, ClaimsPrincipal principal, AtlasQueries db) =>
+{
+    if (req.Vote is not (-1 or 0 or 1))
+        return Results.BadRequest(new { error = "Vote must be -1, 0, or 1." });
 
+    var idClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!int.TryParse(idClaim, out var userId))
+        return Results.Unauthorized();
+
+    var (upvotes, downvotes, myVote) = await db.VoteEntryAsync(id, userId, req.Vote);
+    return Results.Ok(new { entryId = id, upvotes, downvotes, myVote });
+}).RequireAuthorization();
+
+app.MapPost("/api/entries/{id:int}/report", async (int id, ReportRequest req, ClaimsPrincipal principal, AtlasQueries db) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Reason) || req.Reason.Trim().Length < 3)
+        return Results.BadRequest(new { error = "يرجى كتابة سبب البلاغ." });
+
+    var idClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!int.TryParse(idClaim, out var userId))
+        return Results.Unauthorized();
+
+    var reportId = await db.CreateReportAsync(id, userId, req.Reason);
+    return Results.Created($"/api/mod/reports/{reportId}", new { reportId, entryId = id, status = "OPEN" });
+}).RequireAuthorization();
+
+app.MapGet("/api/mod/reports", async (ClaimsPrincipal principal, AtlasQueries db) =>
+{
+    var role = principal.FindFirstValue(ClaimTypes.Role);
+    if (role is not ("MODERATOR" or "ADMIN"))
+        return Results.Forbid();
+
+    return Results.Ok(await db.GetOpenReportsAsync());
+}).RequireAuthorization();
+
+app.MapPut("/api/mod/reports/{reportId:int}", async (int reportId, string status, ClaimsPrincipal principal, AtlasQueries db) =>
+{
+    var role = principal.FindFirstValue(ClaimTypes.Role);
+    if (role is not ("MODERATOR" or "ADMIN"))
+        return Results.Forbid();
+
+    var next = status.Trim().ToUpperInvariant();
+    if (next is not ("RESOLVED" or "DISMISSED"))
+        return Results.BadRequest(new { error = "Use RESOLVED or DISMISSED." });
+
+    var ok = await db.UpdateReportStatusAsync(reportId, next);
+    return ok ? Results.Ok(new { reportId, status = next }) : Results.NotFound();
+}).RequireAuthorization();
 app.Run();

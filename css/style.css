@@ -1898,3 +1898,46 @@ dialog.small {
   font-weight: 600;
   margin-inline-end: 2px;
 }
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.vote-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vote-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.vote-btn:hover {
+  border-color: var(--amber);
+  color: var(--fg);
+}
+.vote-btn.active {
+  background: var(--teal-soft);
+  border-color: var(--teal);
+  color: var(--teal);
+  font-weight: 700;
+}
+.vote-btn.active.down {
+  background: rgba(240, 138, 123, 0.14);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.vote-btn.report:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+}

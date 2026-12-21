@@ -309,4 +309,110 @@ public class AtlasQueries
     var result = await cmd.ExecuteScalarAsync();
     return result is int uid ? uid : null;
   }
+  public async Task<(int Upvotes, int Downvotes, int MyVote)> VoteEntryAsync(int entryId, int userId, int vote)
+  {
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+    if (vote == 0)
+    {
+      const string delSql = "DELETE FROM entry_votes WHERE entry_id = @entryId AND user_id = @userId;";
+      await using var delCmd = new NpgsqlCommand(delSql, conn);
+      delCmd.Parameters.AddWithValue("entryId", entryId);
+      delCmd.Parameters.AddWithValue("userId", userId);
+      await delCmd.ExecuteNonQueryAsync();
+    }
+    else
+    {
+      const string upsertSql = """
+            INSERT INTO entry_votes (entry_id, user_id, vote)
+            VALUES (@entryId, @userId, @vote)
+            ON CONFLICT (entry_id, user_id)
+            DO UPDATE SET vote = EXCLUDED.vote, created_at = NOW();
+            """;
+      await using var upCmd = new NpgsqlCommand(upsertSql, conn);
+      upCmd.Parameters.AddWithValue("entryId", entryId);
+      upCmd.Parameters.AddWithValue("userId", userId);
+      upCmd.Parameters.AddWithValue("vote", (short)vote);
+      await upCmd.ExecuteNonQueryAsync();
+    }
+
+    const string countSql = """
+        SELECT
+            COALESCE(SUM(CASE WHEN vote = 1 THEN 1 ELSE 0 END), 0)::int AS upvotes,
+            COALESCE(SUM(CASE WHEN vote = -1 THEN 1 ELSE 0 END), 0)::int AS downvotes,
+            COALESCE(MAX(CASE WHEN user_id = @userId THEN vote ELSE NULL END), 0)::int AS my_vote
+        FROM entry_votes
+        WHERE entry_id = @entryId;
+        """;
+    await using var countCmd = new NpgsqlCommand(countSql, conn);
+    countCmd.Parameters.AddWithValue("entryId", entryId);
+    countCmd.Parameters.AddWithValue("userId", userId);
+
+    await using var reader = await countCmd.ExecuteReaderAsync();
+    if (await reader.ReadAsync())
+    {
+      return (reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2));
+    }
+    return (0, 0, 0);
+  }
+
+  public async Task<int> CreateReportAsync(int entryId, int userId, string reason)
+  {
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+    const string sql = """
+        INSERT INTO entry_reports (entry_id, user_id, reason)
+        VALUES (@entryId, @userId, @reason)
+        RETURNING report_id;
+        """;
+    await using var cmd = new NpgsqlCommand(sql, conn);
+    cmd.Parameters.AddWithValue("entryId", entryId);
+    cmd.Parameters.AddWithValue("userId", userId);
+    cmd.Parameters.AddWithValue("reason", reason.Trim());
+
+    return Convert.ToInt32(await cmd.ExecuteScalarAsync());
+  }
+
+  public async Task<List<object>> GetOpenReportsAsync()
+  {
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+    const string sql = """
+        SELECT r.report_id, r.entry_id, e.headword, r.reason, u.username, r.status, r.created_at
+        FROM entry_reports r
+        INNER JOIN entries e ON e.entry_id = r.entry_id
+        LEFT JOIN users u ON u.user_id = r.user_id
+        WHERE r.status = 'OPEN'
+        ORDER BY r.created_at DESC;
+        """;
+
+    var list = new List<object>();
+    await using var cmd = new NpgsqlCommand(sql, conn);
+    await using var reader = await cmd.ExecuteReaderAsync();
+    while (await reader.ReadAsync())
+    {
+      list.Add(new
+      {
+        reportId = reader.GetInt32(0),
+        entryId = reader.GetInt32(1),
+        headword = reader.GetString(2),
+        reason = reader.GetString(3),
+        reportedBy = reader.IsDBNull(4) ? "مستخدم" : reader.GetString(4),
+        status = reader.GetString(5),
+        createdAt = reader.GetDateTime(6)
+      });
+    }
+    return list;
+  }
+
+  public async Task<bool> UpdateReportStatusAsync(int reportId, string status)
+  {
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+    const string sql = "UPDATE entry_reports SET status = @status WHERE report_id = @reportId;";
+    await using var cmd = new NpgsqlCommand(sql, conn);
+    cmd.Parameters.AddWithValue("reportId", reportId);
+    cmd.Parameters.AddWithValue("status", status);
+    return await cmd.ExecuteNonQueryAsync() > 0;
+  }
 }

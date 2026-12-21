@@ -39,3 +39,6 @@ public record CreateEntryRequest(
     string? MsaTranslation,
     string? CreatedBy
 );
+
+public record VoteRequest(int Vote); // 1 = upvote, -1 = downvote, 0 = remove vote
+public record ReportRequest(string Reason);
