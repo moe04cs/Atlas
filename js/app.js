@@ -300,6 +300,16 @@
   }
 
   document.addEventListener('click', ev => {
+    const cityBtn = ev.target.closest('[data-cities-toggle]');
+    if (cityBtn) {
+      const restEl = cityBtn.parentElement.querySelector('.cities-rest');
+      if (restEl) {
+        const opening = restEl.hidden;
+        restEl.hidden = !opening;
+        cityBtn.textContent = opening ? 'إخفاء' : `+${cityBtn.dataset.citiesToggle} مدينة`;
+      }
+      return;
+    }
     const insideSearch = ev.composedPath().some(n => n.id === 'searchwrap');
     if (!insideSearch) openFilters(false);
 
@@ -560,6 +570,7 @@
     $('profileDrawer').hidden = false;
     $('drawerBackdrop').hidden = false;
     paintAuth();
+    loadModQueue();
   }
 
   function closeDrawer() {

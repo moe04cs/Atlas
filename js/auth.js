@@ -34,19 +34,23 @@ window.AtlasAuth = (function () {
       else localStorage.removeItem(USER_KEY);
     } catch (e) {}
   }
-
-  function resolveTheme(pref) {
-    if (pref === 'light' || pref === 'dark') return pref;
-    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    return prefersDark ? 'dark' : 'light';
+function resolveTheme(pref) {
+    if (pref === 'dark') return 'dark';
+    if (pref === 'system') {
+      try {
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          return 'dark';
+        }
+      } catch (e) {}
+    }
+    return 'light'; // Safe default if unset or if reading preference fails
   }
 
-  function applyTheme(pref) {
-    themePref = pref || themePref || 'system';
-    try { localStorage.setItem(THEME_KEY, themePref); } catch (e) {}
-    document.documentElement.dataset.theme = resolveTheme(themePref);
-  }
-
+function applyTheme(pref) {
+  themePref = (pref === 'system' || pref === 'light' || pref === 'dark') ? pref : 'system';
+  try { localStorage.setItem(THEME_KEY, themePref); } catch (e) {}
+  document.documentElement.dataset.theme = resolveTheme(themePref);
+}
   function getToken() { return token; }
   function getUser() { return user; }
   function getThemePref() { return themePref; }
