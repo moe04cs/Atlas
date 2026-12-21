@@ -273,7 +273,7 @@ const CODE_ALIASES = {
       root: '—',
       origin: raw.dialectNamesAr && raw.dialectNamesAr.length
         ? 'المدن المسجّلة: ' + raw.dialectNamesAr.join('، ')
-        : 'من قاعدة بيانات أطلس اللهجات العربية.',
+        : 'من قاعدة بيانات لَهَجاتُنا.',
       senses: [S(raw.tone || 'محايد', 'تعبير', glossAr, glossEn, finalCodes, examples)],
       equiv: {}
     };

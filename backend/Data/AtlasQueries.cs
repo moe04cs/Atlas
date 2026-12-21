@@ -294,20 +294,58 @@ public class AtlasQueries
   public async Task<int?> UpdateEntryStatusAsync(int entryId, string newStatus)
   {
     await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+    await using var tx = await conn.BeginTransactionAsync();
 
-    const string sql = """
-        UPDATE entries
-        SET status = @status
-        WHERE entry_id = @entryId
-        RETURNING submitted_by;
-        """;
+    try
+    {
+      const string entrySql = """
+            UPDATE entries
+            SET status = @status
+            WHERE entry_id = @entryId
+            RETURNING submitted_by;
+            """;
+      await using var entryCmd = new NpgsqlCommand(entrySql, conn, tx);
+      entryCmd.Parameters.AddWithValue("entryId", entryId);
+      entryCmd.Parameters.AddWithValue("status", newStatus);
+      var result = await entryCmd.ExecuteScalarAsync();
 
-    await using var cmd = new NpgsqlCommand(sql, conn);
-    cmd.Parameters.AddWithValue("entryId", entryId);
-    cmd.Parameters.AddWithValue("status", newStatus);
+      const string senseSql = "UPDATE senses SET status = @status WHERE entry_id = @entryId;";
+      await using var senseCmd = new NpgsqlCommand(senseSql, conn, tx);
+      senseCmd.Parameters.AddWithValue("entryId", entryId);
+      senseCmd.Parameters.AddWithValue("status", newStatus);
+      await senseCmd.ExecuteNonQueryAsync();
 
-    var result = await cmd.ExecuteScalarAsync();
-    return result is int uid ? uid : null;
+      const string sdSql = """
+            UPDATE sense_dialects sd
+            SET status = @status
+            FROM senses s
+            WHERE sd.sense_id = s.sense_id AND s.entry_id = @entryId;
+            """;
+      await using var sdCmd = new NpgsqlCommand(sdSql, conn, tx);
+      sdCmd.Parameters.AddWithValue("entryId", entryId);
+      sdCmd.Parameters.AddWithValue("status", newStatus);
+      await sdCmd.ExecuteNonQueryAsync();
+
+      const string exSql = """
+            UPDATE examples ex
+            SET status = @status
+            FROM sense_dialects sd
+            INNER JOIN senses s ON s.sense_id = sd.sense_id
+            WHERE ex.sense_dialect_id = sd.sense_dialect_id AND s.entry_id = @entryId;
+            """;
+      await using var exCmd = new NpgsqlCommand(exSql, conn, tx);
+      exCmd.Parameters.AddWithValue("entryId", entryId);
+      exCmd.Parameters.AddWithValue("status", newStatus);
+      await exCmd.ExecuteNonQueryAsync();
+
+      await tx.CommitAsync();
+      return result is int uid ? uid : null;
+    }
+    catch
+    {
+      await tx.RollbackAsync();
+      throw;
+    }
   }
   public async Task<(int Upvotes, int Downvotes, int MyVote)> VoteEntryAsync(int entryId, int userId, int vote)
   {
