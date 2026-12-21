@@ -11,32 +11,79 @@ window.AtlasUI = (function () {
 
   const D = window.AtlasData;
   const $ = id => document.getElementById(id);
+  const countryName = c => (D.COUNTRIES[c] ? D.COUNTRIES[c][0] : c);
+
+  /* ---- SHARED HELPER: BUILD DYNAMIC COMPARE PAIRS FROM LIVE ENTRIES ---- */
+  function buildComparePairs(regA, regB) {
+    if (regA === regB) return [];
+    const byMeaning = new Map();
+    D.ENTRIES.forEach(e => {
+      const s = e.senses && e.senses[0];
+      if (!s) return;
+      const key = ((s.gloss_en || s.gloss_ar || '').trim()).toLowerCase();
+      if (!key || key === '—') return;
+      if (!byMeaning.has(key)) byMeaning.set(key, {});
+      const bucket = byMeaning.get(key);
+      D.entryRegions(e).forEach(r => {
+        if (!bucket[r]) bucket[r] = e;
+      });
+    });
+
+    const pairs = [];
+    byMeaning.forEach((bucket, key) => {
+      const a = bucket[regA];
+      const b = bucket[regB];
+      if (a && b && a.id !== b.id) {
+        const sA = a.senses[0];
+        const sB = b.senses[0];
+        pairs.push({
+          name: sA.gloss_ar || key,
+          wordA: a.entry_text,
+          exA: (sA.examples && sA.examples[0] && sA.examples[0].dialect) || sA.gloss_ar || '',
+          wordB: b.entry_text,
+          exB: (sB.examples && sB.examples[0] && sB.examples[0].dialect) || sB.gloss_ar || ''
+        });
+      }
+    });
+    return pairs;
+  }
 
   /* ---- 1. HERO & WORD OF THE DAY ---- */
   function renderHero(hero) {
-    const M = D.MEANINGS[hero.m];
-    const P = D.PAIRS[hero.p];
-    const pairEntry = D.ENTRIES.find(e => e.id === P.id || D.norm(e.entry_text) === D.norm(P.word || P.id));
-    const word = P.word || (pairEntry ? pairEntry.entry_text : P.id);
+    if (!$('hTitle') || !D.MEANINGS || !D.MEANINGS.length) return;
+    const M = D.MEANINGS[hero.m % D.MEANINGS.length];
+    const P = D.PAIRS && D.PAIRS.length ? D.PAIRS[hero.p % D.PAIRS.length] : null;
 
     $('hTitle').textContent = `كيف تقول «${M.name}»؟`;
-    $('hMeanings').innerHTML = D.MEANINGS.map((x, i) =>
-      `<button type="button" class="chip" data-hm="${i}" aria-pressed="${i === hero.m}">${x.name}</button>`
-    ).join('');
-    $('hWords').innerHTML = M.w.map((w, i) =>
-      `<button type="button" data-hr="${i}" aria-pressed="${i === hero.r}"><strong>${w}</strong><small>${D.REGIONS[D.RKEYS[i]]}</small></button>`
-    ).join('');
-    $('hEx').innerHTML = `<span>«${M.ex[hero.r]}»</span><button type="button" class="h-link" data-show="${D.RKEYS[hero.r]}">مداخل ${D.REGIONS[D.RKEYS[hero.r]]} في الأطلس</button>`;
+    if ($('hMeanings')) {
+      $('hMeanings').innerHTML = D.MEANINGS.map((x, i) =>
+        `<button type="button" class="chip" data-hm="${i}" aria-pressed="${i === hero.m}">${D.esc(x.name)}</button>`
+      ).join('');
+    }
+    if ($('hWords')) {
+      $('hWords').innerHTML = M.w.map((w, i) =>
+        `<button type="button" data-hr="${i}" aria-pressed="${i === hero.r}"><strong>${D.esc(w)}</strong><small>${D.REGIONS[D.RKEYS[i]]}</small></button>`
+      ).join('');
+    }
+    if ($('hEx')) {
+      $('hEx').innerHTML = `<span>«${D.esc(M.ex[hero.r] || '')}»</span><button type="button" class="h-link" data-show="${D.RKEYS[hero.r]}">مداخل ${D.REGIONS[D.RKEYS[hero.r]]} في الأطلس</button>`;
+    }
 
-    const side = x => `<div class="h-side"><small>${x[0]}</small><h3>${x[1]}</h3><p>«${x[2]}»</p>${pairEntry ? `<button type="button" class="h-link" data-goto="${pairEntry.id}" data-goto-sense="${x[3]}">اعرض هذا المعنى</button>` : ''}</div>`;
-    $('hDuo').innerHTML = side(P.a) + `<div class="h-big">${D.esc(word)}</div>` + side(P.b);
-    $('hPairs').innerHTML = D.PAIRS.map((y, i) =>
-      `<button type="button" class="chip" data-hp="${i}" aria-pressed="${i === hero.p}">${y.word || y.id}</button>`
-    ).join('');
+    if (P && $('hDuo')) {
+      const pairEntry = D.ENTRIES.find(e => e.id === P.id || D.norm(e.entry_text) === D.norm(P.word || P.id));
+      const word = P.word || (pairEntry ? pairEntry.entry_text : P.id);
+      const side = x => `<div class="h-side"><small>${D.esc(x[0])}</small><h3>${D.esc(x[1])}</h3><p>«${D.esc(x[2])}»</p>${pairEntry ? `<button type="button" class="h-link" data-goto="${pairEntry.id}" data-goto-sense="${x[3]}">اعرض هذا المعنى</button>` : ''}</div>`;
+      $('hDuo').innerHTML = side(P.a) + `<div class="h-big">${D.esc(word)}</div>` + side(P.b);
+    }
+    if (D.PAIRS && $('hPairs')) {
+      $('hPairs').innerHTML = D.PAIRS.map((y, i) =>
+        `<button type="button" class="chip" data-hp="${i}" aria-pressed="${i === hero.p}">${D.esc(y.word || y.id)}</button>`
+      ).join('');
+    }
   }
 
   function renderWod() {
-    if (!D.ENTRIES.length) return;
+    if (!D.ENTRIES.length || !$('wod')) return;
     const d = new Date();
     const idx = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) % D.ENTRIES.length;
     const e = D.ENTRIES[idx];
@@ -45,27 +92,30 @@ window.AtlasUI = (function () {
 
   /* ---- 2. FILTERS & ACTIVE PILLS ---- */
   function renderFilters(state, found, visible, toneOk) {
+    if (!$('filters')) return;
     const n = state.countries.size + state.tones.size;
-    $('fCount').textContent = n;
-    $('fCount').hidden = !n;
-    $('filterBtn').classList.toggle('has', !!n);
+    if ($('fCount')) {
+      $('fCount').textContent = n;
+      $('fCount').hidden = !n;
+    }
+    if ($('filterBtn')) $('filterBtn').classList.toggle('has', !!n);
 
     const opt = (attr, val, label, on, count) =>
       `<button type="button" class="opt" ${attr}="${val}" aria-pressed="${on}"${!count && !on ? ' disabled' : ''}>${label}<small>${count}</small></button>`;
-    const inCountries = s => !state.countries.size || s.countries.some(c => state.countries.has(c));
+    const inCountries = s => !state.countries.size || (s.countries || []).some(c => state.countries.has(c));
 
     const panel = $('filters');
     const top = panel.scrollTop;
     panel.innerHTML = `
       <h3>النبرة</h3>
-      <div class="opts">${D.TONES.map(t => opt('data-ft', t, t, state.tones.has(t), found.filter(e => e.senses.some(s => s.tone === t && inCountries(s))).length)).join('')}</div>
+      <div class="opts">${D.TONES.map(t => opt('data-ft', t, t, state.tones.has(t), found.filter(e => (e.senses || []).some(s => s.tone === t && inCountries(s))).length)).join('')}</div>
       <div class="f-countries">
         <h3>الدولة</h3>
         ${D.RKEYS.map(r => `
           <div class="f-row">
             <button type="button" class="f-region" data-fr="${r}">${D.REGIONS[r]}</button>
             <div class="opts">${Object.entries(D.COUNTRIES).filter(([, v]) => v[1] === r).map(([c, [name]]) =>
-              opt('data-fc', c, name, state.countries.has(c), found.filter(e => e.senses.some(s => toneOk(s) && s.countries.includes(c))).length)
+              opt('data-fc', c, name, state.countries.has(c), found.filter(e => (e.senses || []).some(s => toneOk(s) && (s.countries || []).includes(c))).length)
             ).join('')}</div>
           </div>`).join('')}
       </div>
@@ -75,38 +125,43 @@ window.AtlasUI = (function () {
       </div>`;
     panel.scrollTop = top;
 
-    const hasActive = state.countries.size > 0 || state.tones.size > 0;
-    $('active').innerHTML = hasActive ? [
-      ...[...state.tones].map(t => `<button type="button" class="opt" data-ft="${t}">${t} ×</button>`),
-      ...[...state.countries].map(c => `<button type="button" class="opt" data-fc="${c}">${D.COUNTRIES[c][0]} ×</button>`),
-      '<button type="button" class="h-link" data-fx>مسح الكل</button>'
-    ].join('') : '';
-    $('active').hidden = !hasActive;
+    if ($('active')) {
+      const hasActive = state.countries.size > 0 || state.tones.size > 0;
+      $('active').innerHTML = hasActive ? [
+        ...[...state.tones].map(t => `<button type="button" class="opt" data-ft="${t}">${t} ×</button>`),
+        ...[...state.countries].map(c => `<button type="button" class="opt" data-fc="${c}">${countryName(c)} ×</button>`),
+        '<button type="button" class="h-link" data-fx>مسح الكل</button>'
+      ].join('') : '';
+      $('active').hidden = !hasActive;
+    }
   }
 
   /* ---- 3. ENTRY CARDS ---- */
   function senseHTML(e, i, state) {
-    const s = e.senses[i];
+    const s = (e.senses || [])[i];
+    if (!s) return '';
     const q = state.q;
     return `<div class="sense" role="tabpanel" id="p-${e.id}" aria-labelledby="t-${e.id}-${i}">
-      <div class="gloss"><strong>${D.hl(s.gloss_ar, q)}</strong><span class="ltr" lang="en">${D.hl(s.gloss_en, q)}</span></div>
+      <div class="gloss"><strong>${D.hl(s.gloss_ar || '—', q)}</strong><span class="ltr" lang="en">${D.hl(s.gloss_en || '', q)}</span></div>
       <div class="sense-meta">
-        <span class="meta-pill pos">${D.esc(s.pos)}</span>
-        <span class="meta-pill tone">${D.esc(s.tone)}</span>
+        <span class="meta-pill pos">${D.esc(s.pos || 'تعبير')}</span>
+        <span class="meta-pill tone">${D.esc(s.tone || 'محايد')}</span>
       </div>
       <div class="used">
         <span class="used-label">يُستعمل في:</span>
-        ${s.countries.map(c => `<span class="badge${state.countries.has(c) ? '' : ' plain'}">${D.COUNTRIES[c] ? D.COUNTRIES[c][0] : c}</span>`).join('')}
+        ${(s.countries || []).map(c => `<span class="badge${state.countries.has(c) ? '' : ' plain'}">${countryName(c)}</span>`).join('')}
       </div>
-      ${s.examples.map(x => `<div class="ex">
-        <div class="d"><span class="k">العامية (${D.COUNTRIES[x.country] ? D.COUNTRIES[x.country][0] : x.country})</span><p>${D.hl(x.dialect, q)}</p></div>
-        <div><span class="k">الفصحى</span><p>${D.hl(x.msa_translation, q)}</p></div>
-${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><p>${D.hl(x.en, q)}</p></div>` : ''}      </div>`).join('')}
+      ${(s.examples || []).map(x => `<div class="ex">
+        <div class="d"><span class="k">العامية (${countryName(x.country)})</span><p>${D.hl(x.dialect || '', q)}</p></div>
+        <div><span class="k">الفصحى</span><p>${D.hl(x.msa_translation || '', q)}</p></div>
+        ${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><p>${D.hl(x.en, q)}</p></div>` : ''}
+      </div>`).join('')}
     </div>`;
   }
 
   function renderList(state, visible, senseIndex, senseOk) {
-    $('count').textContent = `${D.entryCount(visible.length)} من ${D.ENTRIES.length}`;
+    if ($('count')) $('count').textContent = `${D.entryCount(visible.length)} من ${D.ENTRIES.length}`;
+    if (!$('list')) return;
     if (!visible.length) {
       $('list').innerHTML = `<div class="empty">
         <p>لا يوجد مدخل يطابق ${state.q ? `«${D.esc(state.q)}»` : 'هذه التصفية'}.</p>
@@ -129,6 +184,7 @@ ${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><
     $('list').innerHTML = slice.map(e => {
       const open = state.open === e.id;
       const i = senseIndex(e);
+      const activeS = (e.senses && e.senses[i]) || { gloss_ar: '—' };
       const q = state.q;
       const eq = Object.entries(e.equiv || {});
       const mine = state.suggestions[e.id] || [];
@@ -136,7 +192,7 @@ ${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><
         <button type="button" class="card-head" data-toggle="${e.id}" aria-expanded="${open}">
           <span class="word">${D.hl(e.entry_text, q)}</span>
           <span class="sum">
-            <div>${D.hl(e.senses[i].gloss_ar, q)}${e.senses.length > 1 ? ` <span class="hint">(${e.senses.length === 2 ? 'معنيان' : e.senses.length + ' معانٍ'})</span>` : ''}</div>
+            <div>${D.hl(activeS.gloss_ar || '—', q)}${e.senses.length > 1 ? ` <span class="hint">(${e.senses.length === 2 ? 'معنيان' : e.senses.length + ' معانٍ'})</span>` : ''}</div>
             <div class="badges">
               ${e.pending ? '<span class="badge warn">قيد المراجعة</span>' : ''}
               ${D.entryRegions(e).map(r => `<span class="badge">${D.REGIONS[r]}</span>`).join('')}
@@ -151,10 +207,10 @@ ${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><
             ${e.origin ? `<dt>الأصل</dt><dd>${renderCities(e.origin)}</dd>` : ''}
           </dl>
           <div class="tabs" role="tablist" aria-label="المعاني">
-            ${e.senses.map((s, n) => `<button type="button" role="tab" class="tab${senseOk(s) ? '' : ' off'}" id="t-${e.id}-${n}" aria-controls="p-${e.id}" aria-selected="${n === i}" data-sense="${n}" data-id="${e.id}">${n + 1}. ${D.esc(s.gloss_ar.split('،')[0])}</button>`).join('')}
+            ${e.senses.map((s, n) => `<button type="button" role="tab" class="tab${senseOk(s) ? '' : ' off'}" id="t-${e.id}-${n}" aria-controls="p-${e.id}" aria-selected="${n === i}" data-sense="${n}" data-id="${e.id}">${n + 1}. ${D.esc((s.gloss_ar || '—').split('،')[0])}</button>`).join('')}
           </div>
           ${senseHTML(e, i, state)}${eq.length ? `<div class="equiv">مقابلات المعنى الأساسي في مناطق أخرى<ul>${eq.map(([r, w]) => `<li class="${state.drillRegion === r ? 'on' : ''}"><small>${D.REGIONS[r]}</small>${D.esc(w)}</li>`).join('')}</ul></div>` : ''}
-          ${mine.map(m => `<div class="pending"><span class="badge plain">اقتراحك، قيد المراجعة</span> <span class="hint">${m.kind} · ${D.COUNTRIES[m.country][0]}</span><p>${D.esc(m.text)}</p>${m.msa ? `<p class="hint">الفصحى: ${D.esc(m.msa)}</p>` : ''}</div>`).join('')}
+          ${mine.map(m => `<div class="pending"><span class="badge plain">اقتراحك، قيد المراجعة</span> <span class="hint">${m.kind} · ${countryName(m.country)}</span><p>${D.esc(m.text)}</p>${m.msa ? `<p class="hint">الفصحى: ${D.esc(m.msa)}</p>` : ''}</div>`).join('')}
           <div class="card-actions">
             <div class="vote-group" data-entry-id="${e.entryId || e.id}">
               <button type="button" class="vote-btn${e.myVote === 1 ? ' active' : ''}" data-vote="1" data-id="${e.entryId || e.id}" aria-label="تأييد">
@@ -175,6 +231,7 @@ ${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><
       ? `<button type="button" class="btn" data-more style="justify-self:center;margin-top:8px">عرض المزيد (${visible.length - limit} متبقي)</button>`
       : '');
   }
+
   function renderCities(originStr) {
     if (!originStr) return '';
     const raw = String(originStr).trim();
@@ -200,7 +257,8 @@ ${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><
 
   /* ---- 4. BLURRED SPOTLIGHT SEARCH + WINDOWS-LIKE HOVER PREVIEW ---- */
   function renderSpotlight(items, activeId, q) {
-    $('spotCount').textContent = `${D.entryCount(items.length)} مطابقة`;
+    if (!$('spotList') || !$('spotPreview')) return;
+    if ($('spotCount')) $('spotCount').textContent = `${D.entryCount(items.length)} مطابقة`;
     if (!items.length) {
       $('spotList').innerHTML = `<div class="empty" style="margin:12px"><p>لا توجد نتائج مطابقة.</p><button type="button" class="btn primary" data-open-new style="margin-top:10px">اقترح هذه الكلمة</button></div>`;
       $('spotPreview').innerHTML = '';
@@ -212,13 +270,13 @@ ${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><
       <button type="button" class="spot-item${e.id === current.id ? ' active' : ''}" data-spot-id="${e.id}" role="option" aria-selected="${e.id === current.id}">
         <span>
           <strong>${D.hl(e.entry_text, q)}</strong>
-          <small>${D.esc(e.senses[0].gloss_ar)}</small>
+          <small>${D.esc((e.senses[0] && e.senses[0].gloss_ar) || '—')}</small>
         </span>
         <span class="badge">${D.REGIONS[D.entryRegions(e)[0]] || ''}</span>
       </button>`).join('');
 
-    const s = current.senses[0];
-    const ex = s.examples[0];
+    const s = current.senses[0] || { gloss_ar: '—', gloss_en: '', pos: 'تعبير', tone: 'محايد', countries: [], examples: [] };
+    const ex = (s.examples || [])[0];
     $('spotPreview').innerHTML = `
       <div class="win-card">
         <div class="win-bar">
@@ -228,14 +286,14 @@ ${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><
         <div class="win-body">
           <div class="win-word">${D.hl(current.entry_text, q)}</div>
           <p style="font-size:17px;font-weight:600;margin-top:4px">${D.hl(s.gloss_ar, q)}</p>
-          <p class="ltr hint" lang="en">${D.hl(s.gloss_en, q)}</p>
+          <p class="ltr hint" lang="en">${D.hl(s.gloss_en || '', q)}</p>
           <div class="used" style="margin-top:10px">
             <span class="badge plain">${D.esc(s.pos)}</span>
             <span class="badge plain">${D.esc(s.tone)}</span>
-            ${s.countries.map(c => `<span class="badge">${D.COUNTRIES[c] ? D.COUNTRIES[c][0] : c}</span>`).join('')}
+            ${(s.countries || []).map(c => `<span class="badge">${countryName(c)}</span>`).join('')}
           </div>
           ${ex ? `<div class="ex" style="grid-template-columns:1fr;margin-top:12px">
-            <div class="d"><span class="k">مثال (${D.COUNTRIES[ex.country][0]})</span><p>${D.hl(ex.dialect, q)}</p></div>
+            <div class="d"><span class="k">مثال (${countryName(ex.country)})</span><p>${D.hl(ex.dialect, q)}</p></div>
             <div><span class="k">الفصحى</span><p>${D.hl(ex.msa_translation, q)}</p></div>
           </div>` : ''}
           <div style="margin-top:14px;display:flex;justify-content:flex-end">
@@ -245,9 +303,10 @@ ${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><
       </div>`;
   }
 
-/* ---- 5. EXPLORE & COMPARE MODAL (COMPARE + QUIZ) ---- */
+  /* ---- 5. EXPLORE & COMPARE MODAL (COMPARE + QUIZ) ---- */
   function renderExplore(exploreState) {
     const body = $('exploreBody');
+    if (!body) return;
     document.querySelectorAll('[data-etab]').forEach(b =>
       b.setAttribute('aria-pressed', b.dataset.etab === exploreState.tab)
     );
@@ -256,7 +315,23 @@ ${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><
       const a = exploreState.regA, b = exploreState.regB;
       const idxA = D.RKEYS.indexOf(a), idxB = D.RKEYS.indexOf(b);
       const opts = sel => D.RKEYS.map(r => `<option value="${r}"${r === sel ? ' selected' : ''}>${D.REGIONS[r]}</option>`).join('');
-      const rows = exploreState.compareOrder.map(i => D.MEANINGS[i]).filter(Boolean);
+
+      const livePairs = buildComparePairs(a, b);
+      const fallbackRows = exploreState.compareOrder
+        .map(i => D.MEANINGS[i])
+        .filter(Boolean)
+        .map(m => ({
+          name: m.name,
+          wordA: m.w[idxA],
+          exA: m.ex[idxA],
+          wordB: m.w[idxB],
+          exB: m.ex[idxB]
+        }));
+
+      const shuffledLive = [...livePairs].sort(() => Math.random() - 0.5).slice(0, 4);
+      const rows = shuffledLive.length >= 4
+        ? shuffledLive
+        : [...shuffledLive, ...fallbackRows].slice(0, 4);
 
       body.innerHTML = `
         <div class="compare-pick">
@@ -269,9 +344,9 @@ ${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><
         </div>
         ${rows.map(m => `
           <div class="compare-row">
-            <div><strong>${m.w[idxA]}</strong><div class="hint">«${m.ex[idxA]}»</div></div>
-            <span class="badge">${m.name}</span>
-            <div style="text-align:end"><strong>${m.w[idxB]}</strong><div class="hint">«${m.ex[idxB]}»</div></div>
+            <div><strong>${D.esc(m.wordA)}</strong><div class="hint">«${D.esc(m.exA)}»</div></div>
+            <span class="badge">${D.esc(m.name)}</span>
+            <div style="text-align:end"><strong>${D.esc(m.wordB)}</strong><div class="hint">«${D.esc(m.exB)}»</div></div>
           </div>`).join('')}`;
       return;
     }
@@ -302,7 +377,7 @@ ${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><
           <span class="hint">النتيجة: <b>${q.score}</b> من <b>${q.total}</b></span>
           <button type="button" class="h-link" data-quiz-change>تغيير اللهجة</button>
         </div>
-        <p style="margin-top:8px">ما معنى الكلمة التالية في <b>${D.REGIONS[q.region]}</b>؟</p>
+        <p style="margin-top:8px">ما معنى الكلمة التالية في <b>${D.REGIONS[q.region] || 'العربية'}</b>؟</p>
         <div class="quiz-word">${D.esc(q.word)}</div>
         <div class="quiz-opts">
           ${q.options.map((opt, idx) => {

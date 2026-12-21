@@ -1,6 +1,6 @@
 /* ============ js/app.js ============
  * Application controller:
- * - Owns central state (filters, map drill-down, open entry, focus, Command Palette, Explore/Compare)
+ * - Owns central state (filters, map drill-down, open entry, focus, Command Palette, Explore/Compare/Quiz)
  * - Coordinates AtlasData, AtlasMap, and AtlasUI
  * - Handles all user events, keyboard shortcuts, forms, theme toggle, and Render API startup fetch
  */
@@ -34,15 +34,23 @@
     tab: 'compare',
     regA: 'levant',
     regB: 'maghreb',
-    compareOrder: D.MEANINGS.map((_, i) => i)
+    compareSeed: 0,
+    compareOrder: (D.MEANINGS || []).map((_, i) => i),
+    quizStarted: false,
+    quizRegion: 'all',
+    quiz: { word: '', region: 'levant', options: [], correct: 0, picked: null, score: 0, total: 0 }
   };
 
   /* ============ DERIVED HELPERS ============ */
   const toneOk = s => !state.tones.size || state.tones.has(s.tone);
-  const senseOk = s => toneOk(s) && (!state.countries.size || s.countries.some(c => state.countries.has(c)));
+  const senseOk = s => toneOk(s) && (!state.countries.size || (s.countries || []).some(c => state.countries.has(c)));
   const matches = () => D.ENTRIES.map(e => ({ e, r: D.rank(e, state.q) })).filter(x => x.r >= 0).sort((a, b) => a.r - b.r).map(x => x.e);
-  const visible = () => matches().filter(e => e.senses.some(senseOk));
-  const senseIndex = e => (state.sense[e.id] != null ? state.sense[e.id] : Math.max(0, e.senses.findIndex(senseOk)));
+  const visible = () => matches().filter(e => (e.senses || []).some(senseOk));
+  const senseIndex = e => {
+    const senses = e.senses || [];
+    if (!senses.length) return 0;
+    return state.sense[e.id] != null ? state.sense[e.id] : Math.max(0, senses.findIndex(senseOk));
+  };
 
   let toastTimer;
   function toast(msg) {
@@ -59,20 +67,22 @@
     const found = matches();
     const vis = visible();
     const openEntry = vis.find(e => e.id === state.open) || null;
-    const activeSense = openEntry ? openEntry.senses[senseIndex(openEntry)] : null;
+    const activeSense = openEntry && openEntry.senses ? openEntry.senses[senseIndex(openEntry)] : null;
 
     U.renderFilters(state, found, vis, toneOk);
     U.renderList(state, vis, senseIndex, senseOk);
-    M.paint({
-      found,
-      visible: vis,
-      openEntry,
-      activeSense,
-      selectedCountries: state.countries,
-      region: state.region,
-      focusId: state.focus,
-      toneOk
-    });
+    if (M && M.paint) {
+      M.paint({
+        found,
+        visible: vis,
+        openEntry,
+        activeSense,
+        selectedCountries: state.countries,
+        region: state.region,
+        focusId: state.focus,
+        toneOk
+      });
+    }
   }
 
   /* ============ MAP NAVIGATION & FILTERS ============ */
@@ -114,12 +124,43 @@
     if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
+  /* ============ QUIZ ENGINE ============ */
+  function nextQuizQuestion() {
+    const pool = D.ENTRIES.filter(e => {
+      const s = e.senses && e.senses[0];
+      if (!s || !s.gloss_ar || s.gloss_ar === '—') return false;
+      const regs = D.entryRegions(e);
+      if (!regs.length) return false;
+      return explore.quizRegion === 'all' || regs.includes(explore.quizRegion);
+    });
+    if (pool.length < 4) {
+      toast('لا توجد كلمات كافية لهذا الاختبار بعد');
+      return;
+    }
+    const target = pool[Math.floor(Math.random() * pool.length)];
+    const correctGloss = target.senses[0].gloss_ar;
+    const distractors = [];
+    const shuffled = [...pool].sort(() => Math.random() - 0.5);
+    for (const item of shuffled) {
+      const g = item.senses[0].gloss_ar;
+      if (g !== correctGloss && !distractors.includes(g)) distractors.push(g);
+      if (distractors.length === 3) break;
+    }
+    const options = [correctGloss, ...distractors].sort(() => Math.random() - 0.5);
+    const regs = D.entryRegions(target);
+    explore.quiz.word = target.entry_text;
+    explore.quiz.region = explore.quizRegion === 'all' ? regs[0] : explore.quizRegion;
+    explore.quiz.options = options;
+    explore.quiz.correct = options.indexOf(correctGloss);
+    explore.quiz.picked = null;
+  }
+
   /* ============ COMMAND PALETTE SEARCH ============ */
   let pHits = [], pSel = 0;
 
   function hitSense(e) {
     const q = D.norm($('pq') ? $('pq').value : '');
-    if (q) {
+    if (q && e.senses) {
       const i = e.senses.findIndex(s =>
         [s.gloss_ar, s.gloss_en, ...(s.examples || []).flatMap(x => [x.dialect, x.msa_translation, x.en])]
           .some(t => t && D.norm(t).includes(q))
@@ -140,7 +181,7 @@
       .map(x => x.e);
     pSel = 0;
     $('pList').innerHTML = pHits.length
-      ? pHits.map((e, i) => `<li><button type="button" data-i="${i}"><strong>${D.hl(e.entry_text, q)}</strong><span>${D.hl(e.senses[0].gloss_ar, q)}<br>${D.entryRegions(e).map(r => D.REGIONS[r]).join('، ')}</span></button></li>`).join('')
+      ? pHits.map((e, i) => `<li><button type="button" data-i="${i}"><strong>${D.hl(e.entry_text, q)}</strong><span>${D.hl((e.senses[0] && e.senses[0].gloss_ar) || '—', q)}<br>${D.entryRegions(e).map(r => D.REGIONS[r]).join('، ')}</span></button></li>`).join('')
       : `<li class="hint">لا نتائج. جرّب «عافية» أو <span class="ltr">now</span>.</li>`;
     previewPalette(0);
   }
@@ -155,9 +196,9 @@
     if (!e) { $('pCard').innerHTML = ''; return; }
     if ($('pCard').dataset.id === e.id && $('pCard').firstChild) return;
     $('pCard').dataset.id = e.id;
-    const codes = [...new Set(e.senses.flatMap(s => s.countries || []))];
+    const codes = [...new Set((e.senses || []).flatMap(s => s.countries || []))];
 
-    const sensesHtml = e.senses.map(s => {
+    const sensesHtml = (e.senses || []).map(s => {
       const hasAr = isArabicText(s.gloss_ar);
       const enVal = s.gloss_en || (!hasAr && s.gloss_ar && s.gloss_ar !== '—' ? s.gloss_ar : '');
       const mainMeaning = hasAr
@@ -178,7 +219,7 @@
     $('pCard').innerHTML = `<article class="win">
       <header><strong>${D.esc(e.entry_text)}</strong><span>${D.entryRegions(e).map(r => `<span class="badge">${D.REGIONS[r]}</span>`).join(' ')}</span></header>
       <div class="in">
-        ${M.miniMap ? M.miniMap(codes) : ''}
+        ${M && M.miniMap ? M.miniMap(codes) : ''}
         ${sensesHtml}
         <button type="button" class="btn primary" data-i="${i}">افتح في الأطلس</button>
       </div>
@@ -240,8 +281,9 @@
       toast('يرجى تسجيل الدخول لإضافة كلمة جديدة');
       return;
     }
+    if (!$('newWordForm') || !$('suggestNew')) return;
     $('newWordForm').reset();
-    $('nwErr').hidden = true;
+    if ($('nwErr')) $('nwErr').hidden = true;
     $('nwCountry').innerHTML = Object.entries(D.COUNTRIES).map(([c, [n]]) => `<option value="${c}">${n}</option>`).join('');
     $('nwTone').innerHTML = D.TONES.map(t => `<option value="${t}">${t}</option>`).join('');
     $('suggestNew').showModal();
@@ -249,9 +291,11 @@
 
   let sugFor = null;
   function syncSugType() {
+    if (!$('sType')) return;
     const ex = $('sType').value === 'example';
-    $('msaField').hidden = $('enField').hidden = !ex;
-    $('sTextLabel').textContent = ex ? 'الجملة بالعامية' : 'صِف التصحيح';
+    if ($('msaField')) $('msaField').hidden = !ex;
+    if ($('enField')) $('enField').hidden = !ex;
+    if ($('sTextLabel')) $('sTextLabel').textContent = ex ? 'الجملة بالعامية' : 'صِف التصحيح';
   }
 
   function openSuggestModal(id) {
@@ -261,11 +305,11 @@
       return;
     }
     const e = D.ENTRIES.find(x => x.id === id);
-    if (!e) return;
+    if (!e || !$('sugForm') || !$('suggest')) return;
     sugFor = { id, sense: senseIndex(e) };
     $('sugForm').reset();
-    $('sErr').hidden = true;
-    $('sugTitle').textContent = `مساهمة في «${e.entry_text}»`;
+    if ($('sErr')) $('sErr').hidden = true;
+    if ($('sugTitle')) $('sugTitle').textContent = `مساهمة في «${e.entry_text}»`;
     const own = (e.senses[sugFor.sense] && e.senses[sugFor.sense].countries[0]) || 'JO';
     $('sCountry').innerHTML = Object.entries(D.COUNTRIES).map(([c, [n]]) => `<option value="${c}"${c === own ? ' selected' : ''}>${n}</option>`).join('');
     syncSugType();
@@ -275,6 +319,7 @@
   /* ============ HERO ROTATION ============ */
   let heroTimer;
   function showSlide(n) {
+    if (!$('hero')) return;
     hero.slide = n;
     $('hero').querySelectorAll('.h-slide').forEach((el, i) => el.classList.toggle('on', i === n));
     $('hero').querySelectorAll('[data-slide]').forEach((el, i) => el.setAttribute('aria-pressed', i === n));
@@ -283,9 +328,11 @@
   function setPlaying(on) {
     hero.playing = on;
     clearInterval(heroTimer);
-    if (on) {
+    if (on && $('hero')) {
       heroTimer = setInterval(() => {
-        const h = $('hero'), box = h.getBoundingClientRect();
+        const h = $('hero');
+        if (!h) return;
+        const box = h.getBoundingClientRect();
         if (!document.hidden && box.bottom > 0 && !h.matches(':hover') && !h.contains(document.activeElement)) {
           showSlide(1 - hero.slide);
         }
@@ -295,8 +342,8 @@
 
   /* ============ EVENT WIRING ============ */
   function openFilters(on) {
-    $('filters').hidden = !on;
-    $('filterBtn').setAttribute('aria-expanded', on);
+    if ($('filters')) $('filters').hidden = !on;
+    if ($('filterBtn')) $('filterBtn').setAttribute('aria-expanded', on);
   }
 
   document.addEventListener('click', ev => {
@@ -310,8 +357,10 @@
       }
       return;
     }
+
     const insideSearch = ev.composedPath().some(n => n.id === 'searchwrap');
     if (!insideSearch) openFilters(false);
+
     const voteBtn = ev.target.closest('[data-vote]');
     if (voteBtn) {
       if (!A.isLoggedIn()) {
@@ -320,6 +369,10 @@
         return;
       }
       const entryId = voteBtn.dataset.id;
+      if (!/^\d+$/.test(String(entryId))) {
+        toast('لا يمكن التصويت على كلمة قيد المراجعة');
+        return;
+      }
       const clickedVote = Number(voteBtn.dataset.vote);
       const nextVote = voteBtn.classList.contains('active') ? 0 : clickedVote;
 
@@ -330,11 +383,13 @@
         if (!res.ok) return toast('تعذّر تسجيل التصويت');
         const data = await res.json();
         const group = voteBtn.closest('.vote-group');
-        group.querySelector('[data-up]').textContent = data.upvotes;
-        group.querySelector('[data-down]').textContent = data.downvotes;
-        group.querySelector('[data-vote="1"]').classList.toggle('active', data.myVote === 1);
-        group.querySelector('[data-vote="-1"]').classList.toggle('active', data.myVote === -1);
-      });
+        if (group) {
+          group.querySelector('[data-up]').textContent = data.upvotes;
+          group.querySelector('[data-down]').textContent = data.downvotes;
+          group.querySelector('[data-vote="1"]').classList.toggle('active', data.myVote === 1);
+          group.querySelector('[data-vote="-1"]').classList.toggle('active', data.myVote === -1);
+        }
+      }).catch(() => toast('تعذّر تسجيل التصويت'));
       return;
     }
 
@@ -345,27 +400,32 @@
         toast('يرجى تسجيل الدخول للإبلاغ');
         return;
       }
+      const entryId = reportBtn.dataset.report;
+      if (!/^\d+$/.test(String(entryId))) {
+        toast('لا يمكن الإبلاغ عن كلمة قيد المراجعة');
+        return;
+      }
       const reason = prompt('ما سبب الإبلاغ عن هذه الكلمة؟ (مثال: معنى خاطئ، كلمة مكررة، محتوى غير لائق)');
       if (!reason || reason.trim().length < 3) return;
 
-      A.authFetch(`/entries/${reportBtn.dataset.report}/report`, {
+      A.authFetch(`/entries/${entryId}/report`, {
         method: 'POST',
         body: JSON.stringify({ reason: reason.trim() })
       }).then(res => {
         if (res.ok) toast('تم إرسال البلاغ للمراجعة، شكراً لك');
         else toast('تعذّر إرسال البلاغ');
-      });
+      }).catch(() => toast('تعذّر إرسال البلاغ'));
       return;
     }
 
-    const t = ev.target.closest('[data-toggle],[data-sense],[data-suggest],[data-goto],[data-reset],[data-close],[data-nav],[data-country],[data-open-new],[data-cmp-shuffle],[data-more],[data-ft],[data-fc],[data-fr],[data-fx],[data-fd]');
+    const t = ev.target.closest('[data-toggle],[data-sense],[data-suggest],[data-goto],[data-reset],[data-close],[data-nav],[data-country],[data-open-new],[data-cmp-shuffle],[data-etab],[data-quiz-reg],[data-quiz-start],[data-quiz-pick],[data-quiz-next],[data-quiz-change],[data-more],[data-ft],[data-fc],[data-fr],[data-fx],[data-fd]');
     if (!t) return;
     const d = t.dataset;
 
     if (d.toggle) {
       state.open = state.focus = state.open === d.toggle ? null : d.toggle;
       render();
-      const btn = $('list').querySelector(`[data-toggle="${d.toggle}"]`);
+      const btn = $('list') && $('list').querySelector(`[data-toggle="${d.toggle}"]`);
       if (btn) btn.focus({ preventScroll: true });
     } else if (d.sense != null) {
       state.sense[d.id] = +d.sense;
@@ -376,7 +436,7 @@
     } else if (d.suggest) openSuggestModal(d.suggest);
     else if (d.goto) { if ($('explore') && $('explore').open) $('explore').close(); goToEntry(d.goto, d.gotoSense); }
     else if (t.hasAttribute('data-reset')) resetAll();
-    else if (t.hasAttribute('data-close')) t.closest('dialog').close();
+    else if (t.hasAttribute('data-close')) { const dlg = t.closest('dialog'); if (dlg) dlg.close(); }
     else if (d.nav) navigate(d.nav === 'world' ? [] : D.countriesOf(d.nav));
     else if (d.country) navigate([d.country]);
     else if (t.hasAttribute('data-open-new')) openNewWordModal();
@@ -387,38 +447,69 @@
       all.forEach(c => (has ? state.countries.delete(c) : state.countries.add(c)));
       applyFilters();
     } else if (t.hasAttribute('data-fx')) resetAll();
-    else if (t.hasAttribute('data-fd')) { openFilters(false); $('split').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-    else if (t.hasAttribute('data-cmp-shuffle')) { explore.compareOrder.sort(() => Math.random() - 0.5); U.renderExplore(explore); }
-    else if (t.hasAttribute('data-more')) { state.limit += 100; render(); }
-    
+    else if (t.hasAttribute('data-fd')) { openFilters(false); if ($('split')) $('split').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    else if (d.etab) {
+      explore.tab = d.etab;
+      U.renderExplore(explore);
+    } else if (d.quizReg) {
+      explore.quizRegion = d.quizReg;
+      U.renderExplore(explore);
+    } else if (t.hasAttribute('data-quiz-start')) {
+      explore.quizStarted = true;
+      explore.quiz.score = 0;
+      explore.quiz.total = 0;
+      nextQuizQuestion();
+      U.renderExplore(explore);
+    } else if (d.quizPick != null && explore.quiz.picked == null) {
+      explore.quiz.picked = +d.quizPick;
+      explore.quiz.total += 1;
+      if (explore.quiz.picked === explore.quiz.correct) explore.quiz.score += 1;
+      U.renderExplore(explore);
+    } else if (t.hasAttribute('data-quiz-next')) {
+      nextQuizQuestion();
+      U.renderExplore(explore);
+    } else if (t.hasAttribute('data-quiz-change')) {
+      explore.quizStarted = false;
+      U.renderExplore(explore);
+    } else if (t.hasAttribute('data-cmp-shuffle')) {
+      explore.compareSeed = Date.now() + Math.random();
+      explore.compareOrder = [...Array((D.MEANINGS || []).length).keys()].sort(() => Math.random() - 0.5);
+      U.renderExplore(explore);
+    } else if (t.hasAttribute('data-more')) {
+      state.limit += 100;
+      render();
+    }
   });
 
   // Hero clicks
-  $('hero').addEventListener('click', ev => {
-    const t = ev.target.closest('button');
-    if (!t) return;
-    const d = t.dataset;
-    if (d.slide != null) showSlide(+d.slide);
-    else if (d.hm != null) { hero.m = +d.hm; U.renderHero(hero); }
-    else if (d.hr != null) { hero.r = +d.hr; U.renderHero(hero); }
-    else if (d.hp != null) { hero.p = +d.hp; U.renderHero(hero); }
-    else if (d.show) { state.tones.clear(); navigate(D.countriesOf(d.show)); $('split').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-  });
+  if ($('hero')) {
+    $('hero').addEventListener('click', ev => {
+      const t = ev.target.closest('button');
+      if (!t) return;
+      const d = t.dataset;
+      if (d.slide != null) showSlide(+d.slide);
+      else if (d.hm != null) { hero.m = +d.hm; U.renderHero(hero); }
+      else if (d.hr != null) { hero.r = +d.hr; U.renderHero(hero); }
+      else if (d.hp != null) { hero.p = +d.hp; U.renderHero(hero); }
+      else if (d.show) { state.tones.clear(); navigate(D.countriesOf(d.show)); if ($('split')) $('split').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    });
+  }
 
   // Filter toggle & Header buttons
-  $('filterBtn').addEventListener('click', () => openFilters($('filters').hidden));
+  if ($('filterBtn')) $('filterBtn').addEventListener('click', () => openFilters($('filters').hidden));
   if ($('openNewWord')) $('openNewWord').addEventListener('click', openNewWordModal);
   if ($('openExplore')) {
     $('openExplore').addEventListener('click', () => {
       explore.tab = 'compare';
+      explore.compareSeed = Date.now() + Math.random();
       U.renderExplore(explore);
-      $('explore').showModal();
+      if ($('explore')) $('explore').showModal();
     });
   }
   if ($('exploreBody')) {
     $('exploreBody').addEventListener('change', ev => {
-      if (ev.target.id === 'cmpA') { explore.regA = ev.target.value; U.renderExplore(explore); }
-      if (ev.target.id === 'cmpB') { explore.regB = ev.target.value; U.renderExplore(explore); }
+      if (ev.target.id === 'cmpA') { explore.regA = ev.target.value; explore.compareSeed = Date.now() + Math.random(); U.renderExplore(explore); }
+      if (ev.target.id === 'cmpB') { explore.regB = ev.target.value; explore.compareSeed = Date.now() + Math.random(); U.renderExplore(explore); }
     });
   }
 
@@ -427,7 +518,7 @@
     $('newWordForm').addEventListener('submit', async ev => {
       ev.preventDefault();
       const word = $('nwWord').value.trim();
-      const city = $('nwCity').value.trim() || null;
+      const city = $('nwCity') ? $('nwCity').value.trim() || null : null;
       const gloss_ar = $('nwGlossAr').value.trim();
       const example = $('nwExample').value.trim();
       const msa = $('nwMsa').value.trim();
@@ -436,19 +527,25 @@
         $('nwErr').hidden = false;
         return;
       }
-      const created = await D.submitNewEntry({
-        entry_text: word,
-        country: $('nwCountry').value,
-        city,
-        tone: $('nwTone').value,
-        gloss_ar,
-        gloss_en: $('nwGlossEn').value.trim(),
-        example,
-        msa
-      });
-      $('suggestNew').close();
-      goToEntry(created.id, 0);
-      toast('تم إرسال الكلمة بنجاح — ظهرت قيد المراجعة');
+      $('nwErr').hidden = true;
+      try {
+        const created = await D.submitNewEntry({
+          entry_text: word,
+          country: $('nwCountry').value,
+          city,
+          tone: $('nwTone').value,
+          gloss_ar,
+          gloss_en: $('nwGlossEn') ? $('nwGlossEn').value.trim() : '',
+          example,
+          msa
+        });
+        $('suggestNew').close();
+        if (created && created.id) goToEntry(created.id, 0);
+        toast('تم إرسال الكلمة بنجاح — ظهرت قيد المراجعة');
+      } catch (err) {
+        $('nwErr').textContent = err.message || 'تعذّر إرسال الكلمة، حاول مجدداً.';
+        $('nwErr').hidden = false;
+      }
     });
   }
 
@@ -484,17 +581,16 @@
     if (ev.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(el.tagName) && !document.querySelector('dialog[open]')) {
       ev.preventDefault();
       openPalette();
-    } else if (ev.key === 'Escape' && !$('filters').hidden) {
+    } else if (ev.key === 'Escape' && $('filters') && !$('filters').hidden) {
       openFilters(false);
-      $('filterBtn').focus();
-    } else if (el.matches('.tab') && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {
+      if ($('filterBtn')) $('filterBtn').focus();
+    } else if (el.matches && el.matches('.tab') && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {
       ev.preventDefault();
       const tabs = [...el.parentNode.children];
       tabs[(tabs.indexOf(el) + (ev.key === 'ArrowLeft' ? 1 : -1) + tabs.length) % tabs.length].click();
     }
   });
 
-// AFTER
   /* ============ THEME TOGGLE ============ */
   const root = document.documentElement;
   const ICON = {
@@ -502,6 +598,7 @@
     moon: '<svg class="icon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>'
   };
   function paintTheme() {
+    if (!$('theme')) return;
     const light = root.dataset.theme === 'light';
     $('theme').innerHTML = light ? ICON.moon : ICON.sun;
     $('theme').title = light ? 'الوضع الداكن' : 'الوضع الفاتح';
@@ -511,11 +608,13 @@
       b.setAttribute('aria-pressed', b.dataset.themePref === pref)
     );
   }
-  $('theme').addEventListener('click', () => {
-    const next = root.dataset.theme === 'light' ? 'dark' : 'light';
-    A.setThemePref(next);
-    paintTheme();
-  });
+  if ($('theme')) {
+    $('theme').addEventListener('click', () => {
+      const next = root.dataset.theme === 'light' ? 'dark' : 'light';
+      A.setThemePref(next);
+      paintTheme();
+    });
+  }
 
   /* ============ AUTH & PROFILE DRAWER ============ */
   const ROLE_LABELS = { USER: 'مستخدم', MODERATOR: 'مشرف', ADMIN: 'مدير' };
@@ -524,17 +623,18 @@
   function setAuthMode(mode) {
     authMode = mode;
     const isReg = mode === 'register';
-    $('authTitle').textContent = isReg ? 'إنشاء حساب جديد' : 'تسجيل الدخول';
-    $('authSubmit').textContent = isReg ? 'إنشاء الحساب' : 'تسجيل الدخول';
-    $('authUsernameField').hidden = !isReg;
-    $('authPassword').setAttribute('autocomplete', isReg ? 'new-password' : 'current-password');
-    $('authErr').hidden = true;
+    if ($('authTitle')) $('authTitle').textContent = isReg ? 'إنشاء حساب جديد' : 'تسجيل الدخول';
+    if ($('authSubmit')) $('authSubmit').textContent = isReg ? 'إنشاء الحساب' : 'تسجيل الدخول';
+    if ($('authUsernameField')) $('authUsernameField').hidden = !isReg;
+    if ($('authPassword')) $('authPassword').setAttribute('autocomplete', isReg ? 'new-password' : 'current-password');
+    if ($('authErr')) $('authErr').hidden = true;
     document.querySelectorAll('[data-auth-tab]').forEach(b =>
       b.setAttribute('aria-pressed', b.dataset.authTab === mode)
     );
   }
 
   function openAuthModal(mode = 'login') {
+    if (!$('authForm') || !$('authDialog')) return;
     $('authForm').reset();
     setAuthMode(mode);
     $('authDialog').showModal();
@@ -543,96 +643,112 @@
   function paintAuth() {
     const u = A.getUser();
     const logged = !!u;
-    $('openAuth').hidden = logged;
-    $('openProfile').hidden = !logged;
+    if ($('openAuth')) $('openAuth').hidden = logged;
+    if ($('openProfile')) $('openProfile').hidden = !logged;
     if (!logged) {
       closeDrawer();
       return;
     }
-    $('headerUsername').textContent = u.username;
-    $('profUsername').textContent = u.username;
-    $('profEmail').textContent = u.email;
-    $('profRole').textContent = ROLE_LABELS[u.role] || u.role;
+    if ($('headerUsername')) $('headerUsername').textContent = u.username;
+    if ($('profUsername')) $('profUsername').textContent = u.username;
+    if ($('profEmail')) $('profEmail').textContent = u.email;
+    if ($('profRole')) $('profRole').textContent = ROLE_LABELS[u.role] || u.role;
 
     const pts = u.points || 0;
     const pct = Math.min(100, Math.round((pts / 50) * 100));
-    $('profPoints').textContent = `${pts} / 50`;
-    $('profPointsBar').style.width = `${pct}%`;
-    $('profPointsHint').textContent = u.role === 'USER'
-      ? (pts >= 50 ? 'مؤهّل للترقية إلى مشرف!' : `يتبقى ${50 - pts} نقطة للترقية إلى مشرف.`)
-      : 'لديك صلاحيات إشراف في الأطلس.';
+    if ($('profPoints')) $('profPoints').textContent = `${pts} / 50`;
+    if ($('profPointsBar')) $('profPointsBar').style.width = `${pct}%`;
+    if ($('profPointsHint')) {
+      $('profPointsHint').textContent = u.role === 'USER'
+        ? (pts >= 50 ? 'مؤهّل للترقية إلى مشرف!' : `يتبقى ${50 - pts} نقطة للترقية إلى مشرف.`)
+        : 'لديك صلاحيات إشراف في الأطلس.';
+    }
     paintTheme();
   }
+
   async function loadModQueue() {
-  const u = A.getUser();
-  const isMod = u && (u.role === 'MODERATOR' || u.role === 'ADMIN');
-  $('modSection').hidden = !isMod;
-  if (!isMod) return;
+    const u = A.getUser();
+    const isMod = u && (u.role === 'MODERATOR' || u.role === 'ADMIN');
+    if ($('modSection')) $('modSection').hidden = !isMod;
+    if (!isMod || !$('modList')) return;
 
-  try {
-    const res = await A.authFetch('/mod/pending');
-    if (!res.ok) return;
-    const items = await res.json();
-    const list = $('modList');
-    list.innerHTML = '';
-    $('modEmpty').hidden = items.length > 0;
+    try {
+      const res = await A.authFetch('/mod/pending');
+      if (!res.ok) return;
+      const items = await res.json();
+      const list = $('modList');
+      list.innerHTML = '';
+      if ($('modEmpty')) $('modEmpty').hidden = items.length > 0;
 
-    items.forEach(item => {
-      const row = document.createElement('div');
-      row.className = 'mod-item';
-      row.innerHTML = `
-        <div>
-          <strong>${item.headword}</strong>
-          <div class="hint">${item.submittedByUsername || 'مستخدم'}</div>
-        </div>
-        <div class="mod-actions">
-          <button type="button" class="btn primary" data-mod-approve="${item.entryId}">قبول</button>
-          <button type="button" class="btn" data-mod-reject="${item.entryId}">رفض</button>
-        </div>
-      `;
-      list.appendChild(row);
-    });
+      items.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'mod-item';
+        row.innerHTML = `
+          <div style="display:grid;gap:4px;text-align:start;width:100%">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong style="font-size:1.05em">${D.esc(item.headword)}</strong>
+              <span class="badge plain">${D.esc(item.tone || 'محايد')}</span>
+            </div>
+            ${item.definitionAr ? `<div><b>المعنى:</b> ${D.esc(item.definitionAr)}</div>` : ''}
+            ${item.glossEn ? `<div class="hint ltr" lang="en">${D.esc(item.glossEn)}</div>` : ''}
+            ${(item.dialectNameAr || item.dialectCode) ? `<div class="hint"><b>اللهجة:</b> ${D.esc(item.dialectNameAr || item.dialectCode)}${item.city ? ` — ${D.esc(item.city)}` : ''}</div>` : ''}
+            ${item.exampleText ? `<div class="hint"><b>مثال:</b> «${D.esc(item.exampleText)}»</div>` : ''}
+            ${item.msaTranslation ? `<div class="hint"><b>الفصحى:</b> ${D.esc(item.msaTranslation)}</div>` : ''}
+            <div class="hint">أُرسل بواسطة: ${D.esc(item.submittedByUsername || 'مستخدم')}</div>
+          </div>
+          <div class="mod-actions" style="margin-top:8px">
+            <button type="button" class="btn primary" data-mod-approve="${item.entryId}">قبول</button>
+            <button type="button" class="btn" data-mod-reject="${item.entryId}">رفض</button>
+          </div>
+        `;
+        list.appendChild(row);
+      });
 
-    list.querySelectorAll('[data-mod-approve]').forEach(btn =>
-      btn.addEventListener('click', async () => {
-        await A.authFetch(`/mod/entries/${btn.dataset.modApprove}/approve`, { method: 'POST' });
-        toast('تم قبول الكلمة');
-        loadModQueue();
-      })
-    );
-    list.querySelectorAll('[data-mod-reject]').forEach(btn =>
-      btn.addEventListener('click', async () => {
-        await A.authFetch(`/mod/entries/${btn.dataset.modReject}/reject`, { method: 'POST' });
-        toast('تم رفض الكلمة');
-        loadModQueue();
-      })
-    );
-  } catch (e) {
-    console.warn('Could not load moderation queue.', e);
+      list.querySelectorAll('[data-mod-approve]').forEach(btn =>
+        btn.addEventListener('click', async () => {
+          const r = await A.authFetch(`/mod/entries/${btn.dataset.modApprove}/approve`, { method: 'POST' });
+          if (!r.ok) return toast('تعذّر قبول الكلمة');
+          toast('تم قبول الكلمة');
+          loadModQueue();
+          D.loadFromApi().then(ok => { if (ok) render(); });
+        })
+      );
+      list.querySelectorAll('[data-mod-reject]').forEach(btn =>
+        btn.addEventListener('click', async () => {
+          const r = await A.authFetch(`/mod/entries/${btn.dataset.modReject}/reject`, { method: 'POST' });
+          if (!r.ok) return toast('تعذّر رفض الكلمة');
+          toast('تم رفض الكلمة');
+          loadModQueue();
+        })
+      );
+    } catch (e) {
+      console.warn('Could not load moderation queue.', e);
+    }
   }
-}
 
   function openDrawer() {
-    $('profileDrawer').hidden = false;
-    $('drawerBackdrop').hidden = false;
+    if ($('profileDrawer')) $('profileDrawer').hidden = false;
+    if ($('drawerBackdrop')) $('drawerBackdrop').hidden = false;
     paintAuth();
     loadModQueue();
   }
 
   function closeDrawer() {
-    $('profileDrawer').hidden = true;
-    $('drawerBackdrop').hidden = true;
+    if ($('profileDrawer')) $('profileDrawer').hidden = true;
+    if ($('drawerBackdrop')) $('drawerBackdrop').hidden = true;
   }
 
-  $('openAuth').addEventListener('click', () => openAuthModal('login'));
-  $('openProfile').addEventListener('click', openDrawer);
-  $('closeDrawer').addEventListener('click', closeDrawer);
-  $('drawerBackdrop').addEventListener('click', closeDrawer);
-  $('logoutBtn').addEventListener('click', () => {
-    A.logout();
-    paintAuth();
-    toast('تم تسجيل الخروج');
-  });
+  if ($('openAuth')) $('openAuth').addEventListener('click', () => openAuthModal('login'));
+  if ($('openProfile')) $('openProfile').addEventListener('click', openDrawer);
+  if ($('closeDrawer')) $('closeDrawer').addEventListener('click', closeDrawer);
+  if ($('drawerBackdrop')) $('drawerBackdrop').addEventListener('click', closeDrawer);
+  if ($('logoutBtn')) {
+    $('logoutBtn').addEventListener('click', () => {
+      A.logout();
+      paintAuth();
+      toast('تم تسجيل الخروج');
+    });
+  }
 
   document.querySelectorAll('[data-auth-tab]').forEach(btn =>
     btn.addEventListener('click', () => setAuthMode(btn.dataset.authTab))
@@ -644,41 +760,46 @@
     })
   );
 
-  $('authForm').addEventListener('submit', async ev => {
-    ev.preventDefault();
-    const email = $('authEmail').value.trim();
-    const password = $('authPassword').value;
-    const username = $('authUsername').value.trim();
-    $('authErr').hidden = true;
-    $('authSubmit').disabled = true;
+  if ($('authForm')) {
+    $('authForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const email = $('authEmail').value.trim();
+      const password = $('authPassword').value;
+      const username = $('authUsername') ? $('authUsername').value.trim() : '';
+      $('authErr').hidden = true;
+      $('authSubmit').disabled = true;
 
-    try {
-      if (authMode === 'register') {
-        await A.register(username, email, password);
-        toast('تم إنشاء الحساب وتسجيل الدخول');
-      } else {
-        await A.login(email, password);
-        toast('أهلاً بك مجدداً');
+      try {
+        if (authMode === 'register') {
+          await A.register(username, email, password);
+          toast('تم إنشاء الحساب وتسجيل الدخول');
+        } else {
+          await A.login(email, password);
+          toast('أهلاً بك مجدداً');
+        }
+        $('authDialog').close();
+        paintAuth();
+      } catch (err) {
+        $('authErr').textContent = err.message;
+        $('authErr').hidden = false;
+      } finally {
+        $('authSubmit').disabled = false;
       }
-      $('authDialog').close();
-      paintAuth();
-    } catch (err) {
-      $('authErr').textContent = err.message;
-      $('authErr').hidden = false;
-    } finally {
-      $('authSubmit').disabled = false;
-    }
-  });
+    });
+  }
 
   /* ============ STARTUP ============ */
   paintTheme();
   paintAuth();
-  A.refreshMe().then(() => paintAuth());  M.init({
-    onMapPick: mapPick,
-    onPickCity: cc => navigate([cc]),
-    onReset: () => navigate([]),
-    getToneOk: () => toneOk
-  });
+  A.refreshMe().then(() => paintAuth());
+  if (M && M.init) {
+    M.init({
+      onMapPick: mapPick,
+      onPickCity: cc => navigate([cc]),
+      onReset: () => navigate([]),
+      getToneOk: () => toneOk
+    });
+  }
   initPalette();
   U.renderHero(hero);
   setPlaying(hero.playing);
@@ -688,6 +809,7 @@
   // Fetch live data from Render API in background and re-render when ready
   D.loadFromApi().then(loaded => {
     if (loaded) {
+      U.renderHero(hero);
       U.renderWod();
       render();
       toast('تم تحميل البيانات الحية من الخادم');
