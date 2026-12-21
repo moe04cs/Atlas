@@ -125,4 +125,27 @@ public class AuthQueries
 
         return await cmd.ExecuteNonQueryAsync() > 0;
     }
+    public async Task<int> AwardPointsAsync(int userId, int delta = 10)
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+        const string sql = """
+        UPDATE users
+        SET
+            points = points + @delta,
+            role = CASE
+                WHEN role = 'USER' AND (points + @delta) >= 50 THEN 'MODERATOR'
+                ELSE role
+            END
+        WHERE user_id = @userId
+        RETURNING points;
+        """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("userId", userId);
+        cmd.Parameters.AddWithValue("delta", delta);
+
+        var result = await cmd.ExecuteScalarAsync();
+        return result is int pts ? pts : 0;
+    }
 }

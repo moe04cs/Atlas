@@ -332,6 +332,7 @@ const CODE_ALIASES = {
           definitionAr: payload.gloss_ar,
           definitionEn: payload.gloss_en || '',
           dialectCode: payload.country,
+          city: payload.city || null,
           tone: payload.tone,
           exampleText: payload.example,
           msaTranslation: payload.msa

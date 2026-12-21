@@ -260,4 +260,51 @@ public class AtlasQueries
 
     return Regex.Replace(text, @"\s+", " ");
   }
+  public async Task<List<object>> GetPendingEntriesAsync()
+  {
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+    const string sql = """
+        SELECT e.entry_id, e.headword, e.status, u.username, e.submitted_by
+        FROM entries e
+        LEFT JOIN users u ON u.user_id = e.submitted_by
+        WHERE e.status = 'PENDING'
+        ORDER BY e.entry_id DESC;
+        """;
+
+    var list = new List<object>();
+    await using var cmd = new NpgsqlCommand(sql, conn);
+    await using var reader = await cmd.ExecuteReaderAsync();
+    while (await reader.ReadAsync())
+    {
+      list.Add(new
+      {
+        entryId = reader.GetInt32(0),
+        headword = reader.GetString(1),
+        status = reader.GetString(2),
+        submittedByUsername = reader.IsDBNull(3) ? null : reader.GetString(3),
+        submittedById = reader.IsDBNull(4) ? (int?)null : reader.GetInt32(4)
+      });
+    }
+    return list;
+  }
+
+  public async Task<int?> UpdateEntryStatusAsync(int entryId, string newStatus)
+  {
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+    const string sql = """
+        UPDATE entries
+        SET status = @status
+        WHERE entry_id = @entryId
+        RETURNING submitted_by;
+        """;
+
+    await using var cmd = new NpgsqlCommand(sql, conn);
+    cmd.Parameters.AddWithValue("entryId", entryId);
+    cmd.Parameters.AddWithValue("status", newStatus);
+
+    var result = await cmd.ExecuteScalarAsync();
+    return result is int uid ? uid : null;
+  }
 }

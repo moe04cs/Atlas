@@ -371,6 +371,7 @@
     $('newWordForm').addEventListener('submit', async ev => {
       ev.preventDefault();
       const word = $('nwWord').value.trim();
+      const city = $('nwCity').value.trim() || null;
       const gloss_ar = $('nwGlossAr').value.trim();
       const example = $('nwExample').value.trim();
       const msa = $('nwMsa').value.trim();
@@ -382,6 +383,7 @@
       const created = await D.submitNewEntry({
         entry_text: word,
         country: $('nwCountry').value,
+        city,
         tone: $('nwTone').value,
         gloss_ar,
         gloss_en: $('nwGlossEn').value.trim(),
@@ -505,6 +507,54 @@
       : 'لديك صلاحيات إشراف في الأطلس.';
     paintTheme();
   }
+  async function loadModQueue() {
+  const u = A.getUser();
+  const isMod = u && (u.role === 'MODERATOR' || u.role === 'ADMIN');
+  $('modSection').hidden = !isMod;
+  if (!isMod) return;
+
+  try {
+    const res = await A.authFetch('/mod/pending');
+    if (!res.ok) return;
+    const items = await res.json();
+    const list = $('modList');
+    list.innerHTML = '';
+    $('modEmpty').hidden = items.length > 0;
+
+    items.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'mod-item';
+      row.innerHTML = `
+        <div>
+          <strong>${item.headword}</strong>
+          <div class="hint">${item.submittedByUsername || 'مستخدم'}</div>
+        </div>
+        <div class="mod-actions">
+          <button type="button" class="btn primary" data-mod-approve="${item.entryId}">قبول</button>
+          <button type="button" class="btn" data-mod-reject="${item.entryId}">رفض</button>
+        </div>
+      `;
+      list.appendChild(row);
+    });
+
+    list.querySelectorAll('[data-mod-approve]').forEach(btn =>
+      btn.addEventListener('click', async () => {
+        await A.authFetch(`/mod/entries/${btn.dataset.modApprove}/approve`, { method: 'POST' });
+        toast('تم قبول الكلمة');
+        loadModQueue();
+      })
+    );
+    list.querySelectorAll('[data-mod-reject]').forEach(btn =>
+      btn.addEventListener('click', async () => {
+        await A.authFetch(`/mod/entries/${btn.dataset.modReject}/reject`, { method: 'POST' });
+        toast('تم رفض الكلمة');
+        loadModQueue();
+      })
+    );
+  } catch (e) {
+    console.warn('Could not load moderation queue.', e);
+  }
+}
 
   function openDrawer() {
     $('profileDrawer').hidden = false;

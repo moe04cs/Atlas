@@ -144,7 +144,7 @@ window.AtlasUI = (function () {
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </button>
         ${open ? `<div class="card-body">
-          <dl class="meta"><dt>الصيغة المعيارية</dt><dd>${D.esc(e.normalized)}</dd><dt>الجذر</dt><dd>${D.esc(e.root)}</dd><dt>الأصل</dt><dd>${D.esc(e.origin)}</dd></dl>
+          <dl class="meta"><dt>الصيغة المعيارية</dt><dd>${D.esc(e.normalized)}</dd><dt>الجذر</dt><dd>${D.esc(e.root)}
           <div class="tabs" role="tablist" aria-label="المعاني">
             ${e.senses.map((s, n) => `<button type="button" role="tab" class="tab${senseOk(s) ? '' : ' off'}" id="t-${e.id}-${n}" aria-controls="p-${e.id}" aria-selected="${n === i}" data-sense="${n}" data-id="${e.id}">${n + 1}. ${D.esc(s.gloss_ar.split('،')[0])}</button>`).join('')}
           </div>

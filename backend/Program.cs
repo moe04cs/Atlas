@@ -136,4 +136,51 @@ app.MapPost("/api/entries", async (CreateEntryRequest req, AtlasQueries db) =>
     return Results.Created($"/api/entries/{entryId}", new { entryId, senseId, status = "PENDING" });
 });
 
+// Protected: only logged-in users can submit new entries
+app.MapPost("/api/entries", async (CreateEntryRequest req, ClaimsPrincipal principal, AtlasQueries db) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Headword) || string.IsNullOrWhiteSpace(req.DefinitionAr))
+        return Results.BadRequest(new { error = "Headword and DefinitionAr are required." });
+
+    var idClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!int.TryParse(idClaim, out var userId))
+        return Results.Unauthorized();
+
+    var (entryId, senseId) = await db.CreateEntryAsync(req);
+    return Results.Created($"/api/entries/{entryId}", new { entryId, senseId, status = "PENDING", submittedBy = userId });
+}).RequireAuthorization();
+
+// Moderation routes (MODERATOR or ADMIN only)
+app.MapGet("/api/mod/pending", async (ClaimsPrincipal principal, AtlasQueries db) =>
+{
+    var role = principal.FindFirstValue(ClaimTypes.Role);
+    if (role is not ("MODERATOR" or "ADMIN"))
+        return Results.Forbid();
+
+    return Results.Ok(await db.GetPendingEntriesAsync());
+}).RequireAuthorization();
+
+app.MapPost("/api/mod/entries/{id:int}/approve", async (int id, ClaimsPrincipal principal, AtlasQueries db, AuthQueries auth) =>
+{
+    var role = principal.FindFirstValue(ClaimTypes.Role);
+    if (role is not ("MODERATOR" or "ADMIN"))
+        return Results.Forbid();
+
+    var submittedById = await db.UpdateEntryStatusAsync(id, "APPROVED");
+    if (submittedById.HasValue)
+        await auth.AwardPointsAsync(submittedById.Value, 10);
+
+    return Results.Ok(new { entryId = id, status = "APPROVED" });
+}).RequireAuthorization();
+
+app.MapPost("/api/mod/entries/{id:int}/reject", async (int id, ClaimsPrincipal principal, AtlasQueries db) =>
+{
+    var role = principal.FindFirstValue(ClaimTypes.Role);
+    if (role is not ("MODERATOR" or "ADMIN"))
+        return Results.Forbid();
+
+    await db.UpdateEntryStatusAsync(id, "REJECTED");
+    return Results.Ok(new { entryId = id, status = "REJECTED" });
+}).RequireAuthorization();
+
 app.Run();

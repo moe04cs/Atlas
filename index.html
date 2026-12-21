@@ -290,6 +290,14 @@
               <select id="nwCountry"></select>
             </div>
             <div class="field">
+              <label for="nwCity">المدينة (اختياري)</label>
+              <input
+                id="nwCity"
+                type="text"
+                placeholder="مثال: عمّان، الإسكندرية، جدة"
+              />
+            </div>
+            <div class="field">
               <label for="nwTone">النبرة</label>
               <select id="nwTone"></select>
             </div>
@@ -503,7 +511,13 @@
               </button>
             </div>
           </div>
-
+          <div class="drawer-section" id="modSection" hidden>
+            <h3>لوحة المراجعة</h3>
+            <div id="modList" class="mod-list"></div>
+            <p class="hint" id="modEmpty" hidden>
+              لا توجد كلمات قيد المراجعة حالياً.
+            </p>
+          </div>
           <div class="drawer-foot">
             <button type="button" class="btn" id="logoutBtn">
               تسجيل الخروج
