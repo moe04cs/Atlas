@@ -41,26 +41,12 @@
 
             <div class="searchwrap" id="searchwrap">
               <div class="search" role="search">
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="M21 21l-4.3-4.3" />
-                </svg>
-                <input
-                  id="q"
-                  type="text"
-                  autocomplete="off"
-                  aria-label="ابحث في المعجم"
-                  placeholder="ابحث بالعامية أو الفصحى أو الإنجليزية (اضغط /)"
-                />
-                <button
-                  id="clearQ"
-                  type="button"
-                  aria-label="امسح البحث"
-                  hidden
-                >
-                  <svg class="icon" viewBox="0 0 24 24">
-                    <path d="M6 6l12 12M18 6L6 18" />
+                <button type="button" class="s-open" id="openSearch">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M21 21l-4.3-4.3" />
                   </svg>
+                  <span>ابحث عن كلمة أو معنى</span><kbd>/</kbd>
                 </button>
                 <button
                   id="filterBtn"
@@ -237,36 +223,34 @@
             <div class="list" id="list"></div>
           </section>
         </div>
+<<<<<<< HEAD
 
         <p class="note">معجم وأطلس اللهجات العربية.©</p>
+=======
+>>>>>>> 9c639b6 (Describe changes)
       </main>
 
-      <!-- ============ BLURRED SPOTLIGHT SEARCH OVERLAY ============ -->
-      <div
-        class="spotlight"
-        id="spotlight"
-        hidden
-        aria-label="نتائج البحث السريع"
-      >
-        <div class="spot-backdrop" id="spotBackdrop"></div>
-        <div class="spot-panel">
-          <div class="spot-head">
-            <span id="spotCount" class="hint"></span>
-            <button type="button" class="btn" id="spotClose">
-              إغلاق (Esc)
-            </button>
-          </div>
-          <div class="spot-grid">
-            <div
-              class="spot-list"
-              id="spotList"
-              role="listbox"
-              aria-label="قائمة الكلمات"
-            ></div>
-            <div class="spot-preview" id="spotPreview" aria-live="polite"></div>
-          </div>
+      <!-- ============ SEARCH OVERLAY (COMMAND PALETTE) ============ -->
+      <dialog id="palette" aria-label="البحث في المعجم">
+        <div class="p-top">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M21 21l-4.3-4.3" />
+          </svg>
+          <input
+            id="pq"
+            type="text"
+            autocomplete="off"
+            aria-label="ابحث"
+            placeholder="بالعامية أو الفصحى أو الإنجليزية"
+          />
+          <button type="button" class="btn" data-close>إغلاق</button>
         </div>
-      </div>
+        <div class="p-body">
+          <ul id="pList"></ul>
+          <div class="p-card" id="pCard" aria-live="polite"></div>
+        </div>
+      </dialog>
 
       <!-- ============ EXPLORE & COMPARE MODAL (REPLACES ANALYTICS) ============ -->
       <dialog id="explore" aria-labelledby="exploreTitle">
@@ -274,8 +258,12 @@
           <h2 id="exploreTitle">استكشف وقارن اللهجات</h2>
           <div class="h-switch">
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
             <!-- <button
+=======
+            <button
+>>>>>>> 9c639b6 (Describe changes)
               type="button"
               class="chip"
               data-etab="compare"
@@ -283,6 +271,7 @@
             >
               قارن بين لهجتين
             </button>
+<<<<<<< HEAD
             <button
               type="button"
               class="chip"
@@ -292,6 +281,8 @@
               اختبر لهجتك
             </button> -->
 >>>>>>> 862c80b (Describe changes)
+=======
+>>>>>>> 9c639b6 (Describe changes)
           </div>
           <button class="btn" type="button" data-close>إغلاق</button>
         </div>

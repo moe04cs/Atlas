@@ -996,14 +996,7 @@ mark {
 }
 
 /* ============ 7. BLURRED SPOTLIGHT SEARCH OVERLAY ============ */
-.spotlight {
-  position: fixed;
-  inset: 68px 0 0;
-  z-index: 20;
-  display: grid;
-  place-items: start center;
-  padding: 20px 16px;
-}
+
 .spot-backdrop {
   position: fixed;
   inset: 68px 0 0;
@@ -1296,5 +1289,237 @@ dialog.small {
   }
   .h-big {
     order: -1;
+  }
+}
+/* ---- Search Palette Dialog ---- */
+.s-open {
+  flex: 1;
+  min-width: 0;
+  padding-block: 9px !important;
+  text-align: start;
+  gap: 10px !important;
+}
+.s-open:hover {
+  background: none !important;
+  color: var(--fg) !important;
+}
+.s-open span {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 15px;
+}
+.s-open kbd {
+  font: 500 12px var(--f-body);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 7px;
+}
+
+#palette {
+  width: min(900px, calc(100vw - 24px));
+  height: min(600px, 86vh);
+  margin-top: 7vh;
+  overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+}
+#palette::backdrop {
+  background: rgba(6, 9, 14, 0.45);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+#palette[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.p-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.p-top input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: 0;
+  font-size: 19px;
+  padding: 8px 0;
+}
+.p-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+}
+
+#pList {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  border-inline-end: 1px solid var(--line);
+}
+#pList button {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  text-align: start;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 4px 12px;
+}
+#pList button[aria-current="true"] {
+  background: var(--raised);
+  border-color: var(--amber);
+}
+#pList strong {
+  font: 700 22px/1.7 var(--f-display);
+  min-width: 3.4em;
+}
+#pList span {
+  color: var(--muted);
+  font-size: 13.5px;
+  min-width: 0;
+}
+
+.p-card {
+  overflow: auto;
+  padding: 14px;
+  background: var(--bg);
+}
+.win {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  animation: pop 0.18s ease-out;
+}
+@keyframes pop {
+  from {
+    transform: translateY(6px);
+  }
+  to {
+    transform: none;
+  }
+}
+.win header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--raised);
+}
+.win header strong {
+  font: 800 30px/1.7 var(--f-display);
+}
+.win .in {
+  padding: 12px 16px;
+  display: grid;
+  gap: 10px;
+}
+.win .mini {
+  display: block;
+  width: 100%;
+  background: var(--sea);
+  border-radius: 8px;
+  direction: ltr;
+}
+.mini path {
+  fill: var(--land);
+  stroke: var(--sea);
+  stroke-width: 1;
+}
+.mini path.on {
+  fill: var(--amber);
+}
+.win .sn {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.win .sn p {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* ---- Map Grid & Sea Labels ---- */
+.map {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.map.zoomed {
+  cursor: grab;
+  touch-action: none;
+}
+.map.drag,
+.map.drag * {
+  cursor: grabbing;
+}
+.map path {
+  vector-effect: non-scaling-stroke;
+}
+.map .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  opacity: 0.45;
+  fill: none;
+}
+.map .sea-name {
+  fill: var(--muted);
+  opacity: 0.75;
+  stroke: none;
+  font-weight: 600;
+}
+.map .city {
+  cursor: pointer;
+  outline: none;
+}
+.map .city .hit {
+  fill: transparent;
+}
+.map .city .dot {
+  fill: var(--fg);
+  stroke: var(--sea);
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.5;
+}
+.map .city.lit .dot {
+  fill: var(--amber);
+}
+.map .city.sel .dot {
+  stroke: var(--amber);
+  stroke-width: 2.5;
+}
+.map .city.off {
+  opacity: 0.35;
+}
+.map .city:hover .dot,
+.map .city:focus-visible .dot {
+  stroke: var(--amber);
+  stroke-width: 3;
+}
+
+@media (max-width: 760px) {
+  .s-open kbd {
+    display: none;
+  }
+  .p-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .p-card {
+    display: none;
+  }
+  #pList {
+    border: 0;
   }
 }

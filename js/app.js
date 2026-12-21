@@ -382,7 +382,7 @@ function nextQuizQuestion() {
   document.addEventListener('keydown', ev => {
     if (ev.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(ev.target.tagName) && !document.querySelector('dialog[open]')) {
       ev.preventDefault();
-      $('q').focus();
+      if ($('palette') && $('pq')) openPalette(); else if ($('q')) $('q').focus();
     } else if (ev.key === 'Escape' && state.spotOpen) {
       closeSpotlight();
       $('q').blur();
@@ -406,6 +406,104 @@ function nextQuizQuestion() {
     paintTheme();
   });
   try { const saved = localStorage.getItem('atlas-theme'); if (saved) root.dataset.theme = saved; } catch (e) {}
+
+
+  /* ============ COMMAND PALETTE SEARCH ============ */
+  let pHits = [], pSel = 0;
+
+  function hitSense(e) {
+    const q = D.norm($('pq') ? $('pq').value : '');
+    if (q) {
+      const i = e.senses.findIndex(s =>
+        [s.gloss_ar, s.gloss_en, ...(s.examples || []).flatMap(x => [x.dialect, x.msa_translation, x.en])]
+          .some(t => t && D.norm(t).includes(q))
+      );
+      if (i >= 0) return i;
+    }
+    return 0;
+  }
+
+  function renderPalette() {
+    if (!$('pq') || !$('pList')) return;
+    const q = D.norm($('pq').value);
+    pHits = D.ENTRIES
+      .map(e => ({ e, r: D.rank(e, q) }))
+      .filter(x => x.r >= 0)
+      .sort((a, b) => a.r - b.r)
+      .slice(0, 50)
+      .map(x => x.e);
+    pSel = 0;
+    $('pList').innerHTML = pHits.length
+      ? pHits.map((e, i) => `<li><button type="button" data-i="${i}"><strong>${D.hl(e.entry_text, q)}</strong><span>${D.hl(e.senses[0].gloss_ar, q)}<br>${D.entryRegions(e).map(r => D.REGIONS[r]).join('، ')}</span></button></li>`).join('')
+      : `<li class="hint">لا نتائج. جرّب «عافية» أو <span class="ltr">now</span>.</li>`;
+    previewPalette(0);
+  }
+
+  function previewPalette(i) {
+    if (!$('pList') || !$('pCard')) return;
+    pSel = i;
+    $('pList').querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-current', n === i));
+    const e = pHits[i];
+    if (!e) { $('pCard').innerHTML = ''; return; }
+    if ($('pCard').dataset.id === e.id && $('pCard').firstChild) return;
+    $('pCard').dataset.id = e.id;
+    const codes = [...new Set(e.senses.flatMap(s => s.countries || []))];
+    $('pCard').innerHTML = `<article class="win">
+      <header><strong>${D.esc(e.entry_text)}</strong><span>${D.entryRegions(e).map(r => `<span class="badge">${D.REGIONS[r]}</span>`).join(' ')}</span></header>
+      <div class="in">
+        ${M.miniMap ? M.miniMap(codes) : ''}
+        ${e.senses.map(s => `<div class="sn"><b>${D.esc(s.gloss_ar)}</b> <span class="badge plain">${D.esc(s.tone || '')}</span>${s.examples && s.examples[0] ? `<p>«${D.esc(s.examples[0].dialect)}»</p><p><span class="ltr">${D.esc(s.examples[0].en || '')}</span></p>` : ''}</div>`).join('')}
+        <button type="button" class="btn primary" data-i="${i}">افتح في الأطلس</button>
+      </div>
+    </article>`;
+  }
+
+  function openPalette() {
+    if (!$('palette') || !$('pq')) return;
+    $('pq').value = '';
+    if ($('pCard')) $('pCard').dataset.id = '';
+    renderPalette();
+    $('palette').showModal();
+    $('pq').focus();
+  }
+
+  function choosePalette(i) {
+    const e = pHits[i];
+    if (!e) return;
+    const s = hitSense(e);
+    $('palette').close();
+    goToEntry(e.id, s);
+  }
+
+  if ($('openSearch') && $('palette') && $('pq')) {
+    $('openSearch').addEventListener('click', openPalette);
+    $('pq').addEventListener('input', () => {
+      if ($('pCard')) $('pCard').dataset.id = '';
+      renderPalette();
+    });
+    $('pq').addEventListener('keydown', ev => {
+      if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && pHits.length) {
+        ev.preventDefault();
+        previewPalette((pSel + (ev.key === 'ArrowDown' ? 1 : -1) + pHits.length) % pHits.length);
+        if ($('pList').children[pSel]) $('pList').children[pSel].scrollIntoView({ block: 'nearest' });
+      }
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        choosePalette(pSel);
+      }
+    });
+    ['pointerover', 'focusin'].forEach(type =>
+      $('pList').addEventListener(type, ev => {
+        const b = ev.target.closest('[data-i]');
+        if (b) previewPalette(+b.dataset.i);
+      })
+    );
+    $('palette').addEventListener('click', ev => {
+      const b = ev.target.closest('[data-i]');
+      if (b) choosePalette(+b.dataset.i);
+      else if (ev.target === $('palette')) $('palette').close();
+    });
+  }
 
   /* ============ STARTUP ============ */
   paintTheme();

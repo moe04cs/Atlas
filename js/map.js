@@ -408,5 +408,14 @@ window.AtlasMap = (function () {
     }
   }
 
-  return { init, paint, flyTo, fitCountries, BASE };
+
+  function miniMap(codes) {
+    return `<svg class="mini" viewBox="40 0 750 370" aria-hidden="true">${
+      Object.entries(COUNTRY_GEO)
+        .map(([c, g]) => `<path class="${codes.includes(c) ? 'on' : ''}" d="${toPath(g.ring)}"/>`)
+        .join('')
+    }</svg>`;
+  }
+
+  return { init, paint, flyTo, fitCountries, miniMap, BASE };
 })();
