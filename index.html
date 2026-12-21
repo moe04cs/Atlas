@@ -97,6 +97,17 @@
                 <span class="txt">استكشف وقارن</span>
               </button>
               <button class="btn square" id="theme" type="button"></button>
+              <button class="btn" id="openAuth" type="button">
+                تسجيل الدخول
+              </button>
+              <button
+                class="btn user-btn"
+                id="openProfile"
+                type="button"
+                hidden
+              >
+                <span id="headerUsername"></span>
+              </button>
             </div>
           </div>
         </div>
@@ -124,7 +135,6 @@
                 كلمة بمعنيين
               </button>
             </div>
-            <button type="button" class="h-play" id="hPlay"></button>
           </div>
           <div class="h-stage">
             <div class="h-slide on">
@@ -148,13 +158,11 @@
           <aside class="atlas" aria-label="الخريطة">
             <header>
               <h2>أطلس المناطق اللهجية</h2>
-              <nav
-                class="crumbs"
-                id="mapCrumbs"
-                aria-label="مسار الخريطة"
-              ></nav>
+              <span class="hint">منطقة، ثم دولة، ثم مدنها</span>
             </header>
+            <nav class="crumbs" id="crumbs" aria-label="مستوى الخريطة"></nav>
             <div class="mapbox">
+              <div class="active map-active" id="active" hidden></div>
               <svg
                 class="map"
                 id="map"
@@ -188,8 +196,8 @@
               <div class="tip" id="tip" role="tooltip" hidden></div>
             </div>
             <p class="hint">
-              انقر على إقليم لعرض دوله، ثم انقر على دولة لعرض مدنها. اسحب
-              للتحريك.
+              للتكبير: الأزرار، أو النقر المزدوج، أو Ctrl مع عجلة الفأرة، أو
+              إصبعان على الهاتف. اسحب للتحريك.
             </p>
             <div class="legend">
               <span
@@ -219,15 +227,9 @@
               <h2>المداخل</h2>
               <span class="hint" id="count" aria-live="polite"></span>
             </div>
-            <div class="active" id="active" hidden></div>
             <div class="list" id="list"></div>
           </section>
         </div>
-<<<<<<< HEAD
-
-        <p class="note">معجم وأطلس اللهجات العربية.©</p>
-=======
->>>>>>> 9c639b6 (Describe changes)
       </main>
 
       <!-- ============ SEARCH OVERLAY (COMMAND PALETTE) ============ -->
@@ -257,13 +259,7 @@
         <div class="dlg-head">
           <h2 id="exploreTitle">استكشف وقارن اللهجات</h2>
           <div class="h-switch">
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-            <!-- <button
-=======
             <button
->>>>>>> 9c639b6 (Describe changes)
               type="button"
               class="chip"
               data-etab="compare"
@@ -271,18 +267,6 @@
             >
               قارن بين لهجتين
             </button>
-<<<<<<< HEAD
-            <button
-              type="button"
-              class="chip"
-              data-etab="quiz"
-              aria-pressed="false"
-            >
-              اختبر لهجتك
-            </button> -->
->>>>>>> 862c80b (Describe changes)
-=======
->>>>>>> 9c639b6 (Describe changes)
           </div>
           <button class="btn" type="button" data-close>إغلاق</button>
         </div>
@@ -391,11 +375,149 @@
         </form>
       </dialog>
 
+      <dialog id="authDialog" class="small" aria-labelledby="authTitle">
+        <div class="dlg-head">
+          <h2 id="authTitle">تسجيل الدخول</h2>
+          <div class="h-switch">
+            <button
+              type="button"
+              class="chip"
+              data-auth-tab="login"
+              aria-pressed="true"
+            >
+              دخول
+            </button>
+            <button
+              type="button"
+              class="chip"
+              data-auth-tab="register"
+              aria-pressed="false"
+            >
+              حساب جديد
+            </button>
+          </div>
+          <button class="btn" type="button" data-close>إغلاق</button>
+        </div>
+        <form class="dlg-body" id="authForm" novalidate>
+          <div class="field" id="authUsernameField" hidden>
+            <label for="authUsername">اسم المستخدم</label>
+            <input
+              id="authUsername"
+              type="text"
+              autocomplete="username"
+              placeholder="مثال: Ahmad_JO"
+            />
+          </div>
+          <div class="field">
+            <label for="authEmail">البريد الإلكتروني</label>
+            <input
+              id="authEmail"
+              type="email"
+              autocomplete="email"
+              dir="ltr"
+              placeholder="name@example.com"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="authPassword">كلمة المرور</label>
+            <input
+              id="authPassword"
+              type="password"
+              autocomplete="current-password"
+              dir="ltr"
+              placeholder="••••••"
+              required
+            />
+          </div>
+          <p class="error" id="authErr" role="alert" hidden></p>
+          <button class="btn primary" type="submit" id="authSubmit">
+            تسجيل الدخول
+          </button>
+        </form>
+      </dialog>
+
+      <!-- ============ SLIDE-OVER PROFILE DRAWER ============ -->
+      <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+      <aside
+        class="drawer"
+        id="profileDrawer"
+        aria-label="حسابي والإعدادات"
+        hidden
+      >
+        <div class="drawer-head">
+          <h2>حسابي</h2>
+          <button type="button" class="btn" id="closeDrawer">إغلاق</button>
+        </div>
+        <div class="drawer-body">
+          <div class="profile-card">
+            <div class="profile-top">
+              <strong id="profUsername"></strong>
+              <span class="badge" id="profRole"></span>
+            </div>
+            <p class="hint" id="profEmail"></p>
+            <div class="points-box">
+              <div class="points-label">
+                <span>النقاط</span>
+                <b id="profPoints">0 / 50</b>
+              </div>
+              <div class="points-bar">
+                <div
+                  class="points-fill"
+                  id="profPointsBar"
+                  style="width: 0%"
+                ></div>
+              </div>
+              <p class="hint" id="profPointsHint">
+                اجمع 50 نقطة للترقية إلى مشرف.
+              </p>
+            </div>
+          </div>
+
+          <div class="drawer-section">
+            <h3>المظهر</h3>
+            <div class="theme-seg" role="group" aria-label="اختيار المظهر">
+              <button
+                type="button"
+                class="opt"
+                data-theme-pref="system"
+                aria-pressed="true"
+              >
+                النظام
+              </button>
+              <button
+                type="button"
+                class="opt"
+                data-theme-pref="light"
+                aria-pressed="false"
+              >
+                فاتح
+              </button>
+              <button
+                type="button"
+                class="opt"
+                data-theme-pref="dark"
+                aria-pressed="false"
+              >
+                داكن
+              </button>
+            </div>
+          </div>
+
+          <div class="drawer-foot">
+            <button type="button" class="btn" id="logoutBtn">
+              تسجيل الخروج
+            </button>
+          </div>
+        </div>
+      </aside>
+
       <div class="toast" id="toast" role="status" hidden></div>
     </div>
 
     <!-- Modular scripts loaded in dependency order -->
     <script src="js/data.js"></script>
+    <script src="js/auth.js"></script>
     <script src="js/map.js"></script>
     <script src="js/ui.js"></script>
     <script src="js/app.js"></script>

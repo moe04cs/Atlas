@@ -427,12 +427,27 @@ button {
   gap: 6px 16px;
 }
 .h-link {
-  background: none;
-  border: 0;
-  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--amber-soft);
+  border: 1px solid rgba(233, 172, 79, 0.35);
+  border-radius: 999px;
+  padding: 4px 14px;
   color: var(--amber);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform 0.12s;
+}
+.h-link:hover {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: var(--on-amber);
+  transform: translateY(-1px);
 }
 .h-duo {
   display: grid;
@@ -996,7 +1011,14 @@ mark {
 }
 
 /* ============ 7. BLURRED SPOTLIGHT SEARCH OVERLAY ============ */
-
+.spotlight {
+  position: fixed;
+  inset: 68px 0 0;
+  z-index: 20;
+  display: grid;
+  place-items: start center;
+  padding: 20px 16px;
+}
 .spot-backdrop {
   position: fixed;
   inset: 68px 0 0;
@@ -1291,7 +1313,8 @@ dialog.small {
     order: -1;
   }
 }
-/* ---- Search Palette Dialog ---- */
+
+/* ============ PROTOTYPE MAP & COMMAND PALETTE OVERRIDES ============ */
 .s-open {
   flex: 1;
   min-width: 0;
@@ -1302,6 +1325,9 @@ dialog.small {
 .s-open:hover {
   background: none !important;
   color: var(--fg) !important;
+}
+.s-open:focus-visible {
+  outline: none;
 }
 .s-open span {
   flex: 1;
@@ -1451,7 +1477,7 @@ dialog.small {
   font-size: 14px;
 }
 
-/* ---- Map Grid & Sea Labels ---- */
+/* Map prototype styling */
 .map {
   touch-action: pan-y;
   user-select: none;
@@ -1479,6 +1505,49 @@ dialog.small {
   opacity: 0.75;
   stroke: none;
   font-weight: 600;
+}
+.map .reg {
+  cursor: pointer;
+}
+.map .reg path {
+  fill: rgba(var(--teal-rgb), var(--d));
+  stroke: var(--teal);
+  stroke-width: 1;
+  stroke-opacity: 0.3;
+  stroke-linejoin: round;
+  transition:
+    fill 0.2s,
+    opacity 0.2s;
+}
+.map.detail .reg path {
+  stroke-opacity: 1;
+}
+.map .reg:hover path {
+  stroke-opacity: 1;
+}
+.map.detail .reg path:hover {
+  stroke-width: 2.6;
+}
+.map .reg path.sel {
+  stroke: var(--amber);
+  stroke-width: 2;
+  stroke-opacity: 1;
+}
+.map .reg path.lit {
+  fill: var(--amber);
+  fill-opacity: 0.55;
+  stroke: var(--amber);
+}
+.map .reg path.dim {
+  opacity: 0.35;
+}
+.map .reg:focus {
+  outline: none;
+}
+.map .reg:focus-visible path {
+  stroke: var(--fg);
+  stroke-width: 3;
+  stroke-opacity: 1;
 }
 .map .city {
   cursor: pointer;
@@ -1508,6 +1577,34 @@ dialog.small {
   stroke: var(--amber);
   stroke-width: 3;
 }
+.map .city text {
+  font-weight: 600;
+}
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  margin-top: 6px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.crumbs button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--amber);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.crumbs [aria-current] {
+  color: var(--fg);
+  font-weight: 600;
+}
+.countries button {
+  border: 0;
+  cursor: pointer;
+}
 
 @media (max-width: 760px) {
   .s-open kbd {
@@ -1522,4 +1619,218 @@ dialog.small {
   #pList {
     border: 0;
   }
+}
+
+/* ============ FLOATING MAP FILTER PILLS & IMPROVED PALETTE PREVIEW ============ */
+.mapbox .active.map-active {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  left: 10px;
+  z-index: 4;
+  margin: 0;
+  padding: 7px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  background: rgba(19, 26, 38, 0.86);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(233, 172, 79, 0.45);
+  border-radius: 9px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+:root[data-theme="light"] .mapbox .active.map-active {
+  background: rgba(255, 255, 255, 0.9);
+  border-color: rgba(148, 89, 10, 0.4);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+}
+.mapbox .active.map-active .opt {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: var(--on-amber);
+  font-weight: 700;
+  font-size: 13px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  transition:
+    filter 0.15s,
+    transform 0.12s;
+}
+.mapbox .active.map-active .opt:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+.mapbox .active.map-active .h-link {
+  margin-inline-start: auto;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--danger);
+  text-decoration: none;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(240, 138, 123, 0.4);
+  background: rgba(240, 138, 123, 0.1);
+}
+.mapbox .active.map-active .h-link:hover {
+  background: rgba(240, 138, 123, 0.22);
+}
+
+/* Richer Search Palette preview card */
+.win .p-countries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+.win .sn-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px 10px;
+  margin-bottom: 4px;
+}
+.win .sn-ar {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--fg);
+}
+.win .sn-en {
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.win .sn-ex {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  border-inline-start: 3px solid var(--amber);
+  font-size: 13.5px;
+}
+.win .sn-ex p {
+  margin: 0;
+  color: var(--fg);
+}
+.win .sn-ex .sn-msa {
+  color: var(--teal);
+  font-size: 13px;
+  margin-top: 2px;
+}
+.win .sn-origin {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+/* ============ AUTH & SLIDE-OVER PROFILE DRAWER ============ */
+.user-btn {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+  font-weight: 600;
+}
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  background: rgba(6, 9, 14, 0.55);
+  backdrop-filter: blur(4px);
+}
+.drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 50;
+  width: min(360px, 92vw);
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  box-shadow: 12px 0 40px rgba(0, 0, 0, 0.4);
+  display: flex;
+  flex-direction: column;
+  animation: slideInLeft 0.18s ease-out;
+}
+@keyframes slideInLeft {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.drawer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.drawer-head h2 {
+  font-size: 18px;
+}
+.drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.profile-card {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.profile-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.profile-top strong {
+  font: 700 18px/1.4 var(--f-display);
+}
+.points-box {
+  margin-top: 14px;
+}
+.points-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.points-bar {
+  height: 8px;
+  background: var(--raised);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.points-fill {
+  height: 100%;
+  background: var(--amber);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+.drawer-section h3 {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.theme-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.drawer-foot {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.drawer-foot .btn {
+  width: 100%;
+  justify-content: center;
+  color: var(--danger);
+  border-color: rgba(240, 138, 123, 0.35);
 }

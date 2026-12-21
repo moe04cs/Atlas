@@ -1,13 +1,14 @@
 /* ============ js/app.js ============
  * Application controller:
- * - Owns central state (search, filters, drill-down, open entry, Spotlight, Explore)
+ * - Owns central state (filters, map drill-down, open entry, focus, Command Palette, Explore/Compare)
  * - Coordinates AtlasData, AtlasMap, and AtlasUI
- * - Handles all user events, forms, theme toggle, and Render API startup fetch
+ * - Handles all user events, keyboard shortcuts, forms, theme toggle, and Render API startup fetch
  */
 (function () {
   'use strict';
 
   const D = window.AtlasData;
+  const A = window.AtlasAuth;
   const M = window.AtlasMap;
   const U = window.AtlasUI;
   const $ = id => document.getElementById(id);
@@ -17,14 +18,15 @@
     q: '',
     countries: new Set(),
     tones: new Set(),
-    drillRegion: null,
-    drillCountry: null,
     open: 'hassa',
-    autoZoom: false,
+    limit: 100,
+    focus: null,
     sense: {},
     suggestions: {},
-    spotOpen: false,
-    spotActive: null
+    get region() {
+      const r = new Set([...this.countries].map(c => D.COUNTRIES[c] && D.COUNTRIES[c][1]).filter(Boolean));
+      return r.size === 1 ? [...r][0] : 'all';
+    }
   };
 
   const hero = { slide: 0, m: 0, r: 0, p: 0, playing: !matchMedia('(prefers-reduced-motion: reduce)').matches };
@@ -32,10 +34,7 @@
     tab: 'compare',
     regA: 'levant',
     regB: 'maghreb',
-    compareOrder: D.MEANINGS.map((_, i) => i),
-    quizRegion: 'all',
-    quizStarted: false,
-    quiz: null
+    compareOrder: D.MEANINGS.map((_, i) => i)
   };
 
   /* ============ DERIVED HELPERS ============ */
@@ -48,6 +47,7 @@
   let toastTimer;
   function toast(msg) {
     const t = $('toast');
+    if (!t) return;
     t.textContent = msg;
     t.hidden = false;
     clearTimeout(toastTimer);
@@ -69,351 +69,50 @@
       openEntry,
       activeSense,
       selectedCountries: state.countries,
-      drillRegion: state.drillRegion,
-      drillCountry: state.drillCountry,
-      autoZoom: state.autoZoom
+      region: state.region,
+      focusId: state.focus,
+      toneOk
     });
   }
 
-  /* ============ MAP DRILL-DOWN ACTIONS ============ */
-  function selectRegion(r) {
-    state.drillRegion = r;
-    state.drillCountry = null;
-    state.countries = new Set(D.countriesOf(r));
-    state.autoZoom = false;
+  /* ============ MAP NAVIGATION & FILTERS ============ */
+  function applyFilters() {
     state.sense = {};
+    state.focus = null;
+    state.limit = 100;
     const vis = visible();
-    state.open = vis[0] ? vis[0].id : null;
+    if (!vis.some(e => e.id === state.open)) state.open = vis[0] ? vis[0].id : null;
     render();
   }
 
-  function selectCountry(cc) {
-    if (!D.COUNTRIES[cc]) return;
-    state.drillRegion = D.COUNTRIES[cc][1];
-    state.drillCountry = cc;
-    state.countries = new Set([cc]);
-    state.autoZoom = false;
-    state.sense = {};
-    const vis = visible();
-    state.open = vis[0] ? vis[0].id : null;
-    render();
+  function navigate(codes) {
+    state.countries = new Set(codes);
+    applyFilters();
   }
 
-  function resetMapAndFilters() {
-    state.drillRegion = null;
-    state.drillCountry = null;
-    state.countries.clear();
+  function mapPick(region, cc) {
+    const inside = !state.focus && state.countries.size && state.region === region;
+    navigate(cc && inside ? [cc] : D.countriesOf(region));
+  }
+
+  function resetAll() {
+    state.q = '';
     state.tones.clear();
-    state.autoZoom = false;
-    render();
+    state.limit = 100;
+    navigate([]);
   }
 
   function goToEntry(id, senseIdx) {
-    closeSpotlight();
     state.q = '';
-    if ($('q')) $('q').value = '';
-    if ($('clearQ')) $('clearQ').hidden = true;
-    state.drillRegion = null;
-    state.drillCountry = null;
     state.countries.clear();
     state.tones.clear();
-    state.open = id;
-    state.autoZoom = true;
+    state.open = state.focus = id;
     state.sense = {};
     if (senseIdx != null) state.sense[id] = +senseIdx;
     render();
     const card = $('c-' + id);
     if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-
-  /* ============ SPOTLIGHT SEARCH ============ */
-  function openSpotlight() {
-    state.spotOpen = true;
-    if (!$('spotlight')) return;
-    $('spotlight').hidden = false;
-    document.body.classList.add('spot-open');
-    const items = matches();
-    if (!items.some(e => e.id === state.spotActive)) state.spotActive = items[0] ? items[0].id : null;
-    U.renderSpotlight(items, state.spotActive, state.q);
-  }
-
-  function closeSpotlight() {
-    state.spotOpen = false;
-    if ($('spotlight')) $('spotlight').hidden = true;
-    document.body.classList.remove('spot-open');
-  }
-
-  /* ============ QUIZ GENERATOR ============ */
-function nextQuizQuestion() {
-    const allWithSenses = D.ENTRIES.filter(e => e.senses.length > 0);
-    const filtered = explore.quizRegion === 'all'
-      ? allWithSenses
-      : allWithSenses.filter(e => D.entryRegions(e).includes(explore.quizRegion));
-    const pool = filtered.length ? filtered : allWithSenses;
-
-    const pick = pool[Math.floor(Math.random() * pool.length)];
-    const sense = pick.senses.find(s => explore.quizRegion === 'all' || D.regionsOf(s).includes(explore.quizRegion)) || pick.senses[0];
-    const reg = explore.quizRegion === 'all' ? (D.regionsOf(sense)[0] || 'levant') : explore.quizRegion;
-    const wrong = allWithSenses.filter(e => e.id !== pick.id).sort(() => Math.random() - 0.5).slice(0, 3).map(e => e.senses[0].gloss_ar);
-    const options = [sense.gloss_ar, ...wrong].sort(() => Math.random() - 0.5);
-
-    explore.quiz = {
-      word: pick.entry_text,
-      region: reg,
-      options,
-      correct: options.indexOf(sense.gloss_ar),
-      picked: null,
-      score: explore.quiz ? explore.quiz.score : 0,
-      total: explore.quiz ? explore.quiz.total : 0
-    };
-  }
-
-  /* ============ MODALS (NEW WORD + EDIT) ============ */
-  function openNewWordModal() {
-    closeSpotlight();
-    $('newWordForm').reset();
-    $('nwErr').hidden = true;
-    $('nwCountry').innerHTML = Object.entries(D.COUNTRIES).map(([c, [n]]) => `<option value="${c}">${n}</option>`).join('');
-    $('nwTone').innerHTML = D.TONES.map(t => `<option value="${t}">${t}</option>`).join('');
-    if ($('q') && $('q').value.trim()) $('nwWord').value = $('q').value.trim();
-    $('suggestNew').showModal();
-  }
-
-  let sugFor = null;
-  function syncSugType() {
-    const ex = $('sType').value === 'example';
-    $('msaField').hidden = $('enField').hidden = !ex;
-    $('sTextLabel').textContent = ex ? 'الجملة بالعامية' : 'صِف التصحيح';
-  }
-
-  function openSuggestModal(id) {
-    const e = D.ENTRIES.find(x => x.id === id);
-    if (!e) return;
-    sugFor = { id, sense: senseIndex(e) };
-    $('sugForm').reset();
-    $('sErr').hidden = true;
-    $('sugTitle').textContent = `مساهمة في «${e.entry_text}»`;
-    const own = e.senses[sugFor.sense].countries[0] || 'JO';
-    $('sCountry').innerHTML = Object.entries(D.COUNTRIES).map(([c, [n]]) => `<option value="${c}"${c === own ? ' selected' : ''}>${n}</option>`).join('');
-    syncSugType();
-    $('suggest').showModal();
-  }
-
-  /* ============ HERO ROTATION ============ */
-  let heroTimer;
-  function showSlide(n) {
-    hero.slide = n;
-    $('hero').querySelectorAll('.h-slide').forEach((el, i) => el.classList.toggle('on', i === n));
-    $('hero').querySelectorAll('[data-slide]').forEach((el, i) => el.setAttribute('aria-pressed', i === n));
-  }
-
-  function setPlaying(on) {
-    hero.playing = on;
-    clearInterval(heroTimer);
-    $('hPlay').textContent = on ? 'إيقاف التبديل التلقائي' : 'تشغيل التبديل التلقائي';
-    if (on) {
-      heroTimer = setInterval(() => {
-        if (!document.hidden && !state.spotOpen) showSlide(1 - hero.slide);
-      }, 8000);
-    }
-  }
-
-  /* ============ EVENT WIRING ============ */
-  // Search & Spotlight (safe guards when using Command Palette instead)
-  if ($('q')) {
-    $('q').addEventListener('focus', openSpotlight);
-    $('q').addEventListener('input', () => {
-      state.q = D.norm($('q').value);
-      if ($('clearQ')) $('clearQ').hidden = !$('q').value;
-      openSpotlight();
-      render();
-    });
-  }
-  if ($('clearQ')) {
-    $('clearQ').addEventListener('click', () => {
-      if ($('q')) $('q').value = '';
-      state.q = '';
-      $('clearQ').hidden = true;
-      render();
-      if (state.spotOpen) openSpotlight();
-    });
-  }
-  if ($('spotBackdrop')) $('spotBackdrop').addEventListener('click', closeSpotlight);
-  if ($('spotClose')) $('spotClose').addEventListener('click', closeSpotlight);
-  if ($('spotList')) {
-    $('spotList').addEventListener('mouseover', ev => {
-      const item = ev.target.closest('[data-spot-id]');
-      if (!item || item.dataset.spotId === state.spotActive) return;
-      state.spotActive = item.dataset.spotId;
-      U.renderSpotlight(matches(), state.spotActive, state.q);
-    });
-  }
-  if ($('spotlight')) {
-    $('spotlight').addEventListener('click', ev => {
-      const pick = ev.target.closest('[data-spot-id],[data-spot-open]');
-      if (pick) return goToEntry(pick.dataset.spotId || pick.dataset.spotOpen);
-      if (ev.target.closest('[data-open-new]')) openNewWordModal();
-    });
-  }
-
-  // Global delegated clicks
-  document.addEventListener('click', ev => {
-    const insideSearch = ev.composedPath().some(n => n.id === 'searchwrap');
-    if (!insideSearch) { $('filters').hidden = true; $('filterBtn').setAttribute('aria-expanded', 'false'); }
-
-    const t = ev.target.closest('[data-toggle],[data-sense],[data-suggest],[data-goto],[data-reset],[data-close],[data-crumb],[data-pick-country],[data-open-new],[data-etab],[data-quiz-pick],[data-quiz-next],[data-ft],[data-fc],[data-fr],[data-fx],[data-fd]');
-    if (!t) return;
-    const d = t.dataset;
-
-    if (d.toggle) {
-      state.open = state.open === d.toggle ? null : d.toggle;
-      state.autoZoom = !!state.open;
-      state.drillRegion = null;
-      state.drillCountry = null;
-      render();
-    } else if (d.sense != null) {
-      state.sense[d.id] = +d.sense;
-      state.autoZoom = true;
-      render();
-    } else if (d.suggest) openSuggestModal(d.suggest);
-    else if (d.goto) { if ($('explore').open) $('explore').close(); goToEntry(d.goto, d.gotoSense); }
-    else if (t.hasAttribute('data-reset')) { if ($('q')) $('q').value = ''; state.q = ''; if ($('clearQ')) $('clearQ').hidden = true; resetMapAndFilters(); }
-    else if (t.hasAttribute('data-close')) t.closest('dialog').close();
-    else if (d.crumb === 'all') resetMapAndFilters();
-    else if (d.crumb === 'region') selectRegion(d.val);
-    else if (d.pickCountry) selectCountry(d.pickCountry);
-    else if (t.hasAttribute('data-open-new')) openNewWordModal();
-    else if (d.etab) { explore.tab = d.etab; if (d.etab === 'quiz' && !explore.quiz) nextQuizQuestion(); U.renderExplore(explore); }
-    else if (d.quizPick != null) {
-      const idx = +d.quizPick;
-      explore.quiz.picked = idx;
-      explore.quiz.total++;
-      if (idx === explore.quiz.correct) explore.quiz.score++;
-      U.renderExplore(explore);
-    } else if (t.hasAttribute('data-quiz-next')) { nextQuizQuestion(); U.renderExplore(explore); }
-    else if (d.ft) { state.tones.has(d.ft) ? state.tones.delete(d.ft) : state.tones.add(d.ft); render(); }
-    else if (d.fc) { state.countries.has(d.fc) ? state.countries.delete(d.fc) : state.countries.add(d.fc); render(); }
-    else if (d.fr) {
-      const all = D.countriesOf(d.fr), has = all.every(c => state.countries.has(c));
-      all.forEach(c => (has ? state.countries.delete(c) : state.countries.add(c)));
-      render();
-    } else if (t.hasAttribute('data-fx')) resetMapAndFilters();
-    else if (t.hasAttribute('data-fd')) { $('filters').hidden = true; $('filterBtn').setAttribute('aria-expanded', 'false'); $('split').scrollIntoView({ behavior: 'smooth' }); }
-    else if (t.hasAttribute('data-cmp-shuffle')) { explore.compareOrder.sort(() => Math.random() - 0.5); U.renderExplore(explore); }
-    else if (d.quizReg) { explore.quizRegion = d.quizReg; U.renderExplore(explore); }
-    else if (t.hasAttribute('data-quiz-start')) { explore.quiz = null; explore.quizStarted = true; nextQuizQuestion(); U.renderExplore(explore); }
-    else if (t.hasAttribute('data-quiz-change')) { explore.quizStarted = false; U.renderExplore(explore); }
-  });
-
-  // Hero clicks
-  $('hero').addEventListener('click', ev => {
-    const t = ev.target.closest('button');
-    if (!t) return;
-    const d = t.dataset;
-    if (t.id === 'hPlay') return setPlaying(!hero.playing);
-    setPlaying(false);
-    if (d.slide != null) showSlide(+d.slide);
-    else if (d.hm != null) { hero.m = +d.hm; U.renderHero(hero); }
-    else if (d.hr != null) { hero.r = +d.hr; U.renderHero(hero); }
-    else if (d.hp != null) { hero.p = +d.hp; U.renderHero(hero); }
-    else if (d.show) { selectRegion(d.show); $('split').scrollIntoView({ behavior: 'smooth' }); }
-  });
-
-  // Filter toggle & Header buttons
-  $('filterBtn').addEventListener('click', () => {
-    closeSpotlight();
-    const open = $('filters').hidden;
-    $('filters').hidden = !open;
-    $('filterBtn').setAttribute('aria-expanded', open);
-  });
-  $('openNewWord').addEventListener('click', openNewWordModal);
-  $('openExplore').addEventListener('click', () => {
-    if (!explore.quiz) nextQuizQuestion();
-    U.renderExplore(explore);
-    $('explore').showModal();
-  });
-  $('exploreBody').addEventListener('change', ev => {
-    if (ev.target.id === 'cmpA') { explore.regA = ev.target.value; U.renderExplore(explore); }
-    if (ev.target.id === 'cmpB') { explore.regB = ev.target.value; U.renderExplore(explore); }
-  });
-
-  // Forms
-  $('newWordForm').addEventListener('submit', async ev => {
-    ev.preventDefault();
-    const word = $('nwWord').value.trim();
-    const gloss_ar = $('nwGlossAr').value.trim();
-    const example = $('nwExample').value.trim();
-    const msa = $('nwMsa').value.trim();
-    if (!word || !gloss_ar || !example || !msa) {
-      $('nwErr').textContent = 'يرجى تعبئة الكلمة والمعنى والمثال وترجمته للفصحى.';
-      $('nwErr').hidden = false;
-      return;
-    }
-    const created = await D.submitNewEntry({
-      entry_text: word,
-      country: $('nwCountry').value,
-      tone: $('nwTone').value,
-      gloss_ar,
-      gloss_en: $('nwGlossEn').value.trim(),
-      example,
-      msa
-    });
-    $('suggestNew').close();
-    goToEntry(created.id, 0);
-    toast('تم إرسال الكلمة بنجاح — ظهرت قيد المراجعة');
-  });
-
-  $('sType').addEventListener('change', syncSugType);
-  $('sugForm').addEventListener('submit', ev => {
-    ev.preventDefault();
-    const ex = $('sType').value === 'example';
-    const text = $('sText').value.trim();
-    const msa = $('sMsa').value.trim();
-    if (!text || (ex && !msa)) {
-      $('sErr').textContent = ex ? 'اكتب الجملة بالعامية ومقابلها بالفصحى.' : 'اكتب وصف التصحيح.';
-      $('sErr').hidden = false;
-      return;
-    }
-    (state.suggestions[sugFor.id] = state.suggestions[sugFor.id] || []).push({
-      kind: ex ? 'مثال' : 'تصحيح',
-      country: $('sCountry').value,
-      text,
-      msa: ex ? msa : ''
-    });
-    $('suggest').close();
-    render();
-    toast('أُضيف الاقتراح إلى البطاقة');
-  });
-
-  // Keyboard shortcuts
-  document.addEventListener('keydown', ev => {
-    if (ev.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(ev.target.tagName) && !document.querySelector('dialog[open]')) {
-      ev.preventDefault();
-      if ($('palette') && $('pq')) openPalette(); else if ($('q')) $('q').focus();
-    } else if (ev.key === 'Escape' && state.spotOpen) {
-      closeSpotlight();
-      if ($('q')) $('q').blur();
-    }
-  });
-
-  /* ============ THEME TOGGLE ============ */
-  const root = document.documentElement;
-  const ICON = {
-    sun: '<svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg>',
-    moon: '<svg class="icon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>'
-  };
-  function paintTheme() {
-    const light = root.dataset.theme === 'light';
-    $('theme').innerHTML = light ? ICON.moon : ICON.sun;
-    $('theme').title = light ? 'الوضع الداكن' : 'الوضع الفاتح';
-  }
-  $('theme').addEventListener('click', () => {
-    root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
-    try { localStorage.setItem('atlas-theme', root.dataset.theme); } catch (e) {}
-    paintTheme();
-  });
-  try { const saved = localStorage.getItem('atlas-theme'); if (saved) root.dataset.theme = saved; } catch (e) {}
-
 
   /* ============ COMMAND PALETTE SEARCH ============ */
   let pHits = [], pSel = 0;
@@ -446,6 +145,8 @@ function nextQuizQuestion() {
     previewPalette(0);
   }
 
+  const isArabicText = str => /[\u0600-\u06FF]/.test(str || '');
+
   function previewPalette(i) {
     if (!$('pList') || !$('pCard')) return;
     pSel = i;
@@ -455,11 +156,30 @@ function nextQuizQuestion() {
     if ($('pCard').dataset.id === e.id && $('pCard').firstChild) return;
     $('pCard').dataset.id = e.id;
     const codes = [...new Set(e.senses.flatMap(s => s.countries || []))];
+
+    const sensesHtml = e.senses.map(s => {
+      const hasAr = isArabicText(s.gloss_ar);
+      const enVal = s.gloss_en || (!hasAr && s.gloss_ar && s.gloss_ar !== '—' ? s.gloss_ar : '');
+      const mainMeaning = hasAr
+        ? `<span class="sn-ar">${D.esc(s.gloss_ar)}</span>`
+        : (enVal
+            ? `<span class="sn-ar ltr" lang="en">${D.esc(enVal)}</span>`
+            : `<span class="sn-ar" style="color:var(--muted)">—</span>`);
+      const subEn = hasAr && enVal
+        ? `<span class="sn-en ltr" lang="en">${D.esc(enVal)}</span>`
+        : '';
+
+      return `<div class="sn">
+        <div class="sn-head">${mainMeaning} <span class="badge plain">${D.esc(s.tone || 'محايد')}</span></div>
+        ${subEn}
+      </div>`;
+    }).join('');
+
     $('pCard').innerHTML = `<article class="win">
       <header><strong>${D.esc(e.entry_text)}</strong><span>${D.entryRegions(e).map(r => `<span class="badge">${D.REGIONS[r]}</span>`).join(' ')}</span></header>
       <div class="in">
         ${M.miniMap ? M.miniMap(codes) : ''}
-        ${e.senses.map(s => `<div class="sn"><b>${D.esc(s.gloss_ar)}</b> <span class="badge plain">${D.esc(s.tone || '')}</span>${s.examples && s.examples[0] ? `<p>«${D.esc(s.examples[0].dialect)}»</p><p><span class="ltr">${D.esc(s.examples[0].en || '')}</span></p>` : ''}</div>`).join('')}
+        ${sensesHtml}
         <button type="button" class="btn primary" data-i="${i}">افتح في الأطلس</button>
       </div>
     </article>`;
@@ -482,7 +202,8 @@ function nextQuizQuestion() {
     goToEntry(e.id, s);
   }
 
-  if ($('openSearch') && $('palette') && $('pq')) {
+  function initPalette() {
+    if (!$('openSearch') || !$('palette') || !$('pq')) return;
     $('openSearch').addEventListener('click', openPalette);
     $('pq').addEventListener('input', () => {
       if ($('pCard')) $('pCard').dataset.id = '';
@@ -512,9 +233,346 @@ function nextQuizQuestion() {
     });
   }
 
+  /* ============ MODALS (NEW WORD + EDIT) ============ */
+  function openNewWordModal() {
+    if (!A.isLoggedIn()) {
+      openAuthModal('login');
+      toast('يرجى تسجيل الدخول لإضافة كلمة جديدة');
+      return;
+    }
+    $('newWordForm').reset();
+    $('nwErr').hidden = true;
+    $('nwCountry').innerHTML = Object.entries(D.COUNTRIES).map(([c, [n]]) => `<option value="${c}">${n}</option>`).join('');
+    $('nwTone').innerHTML = D.TONES.map(t => `<option value="${t}">${t}</option>`).join('');
+    $('suggestNew').showModal();
+  }
+
+  let sugFor = null;
+  function syncSugType() {
+    const ex = $('sType').value === 'example';
+    $('msaField').hidden = $('enField').hidden = !ex;
+    $('sTextLabel').textContent = ex ? 'الجملة بالعامية' : 'صِف التصحيح';
+  }
+
+  function openSuggestModal(id) {
+    if (!A.isLoggedIn()) {
+      openAuthModal('login');
+      toast('يرجى تسجيل الدخول لاقتراح تعديل أو مثال');
+      return;
+    }
+    const e = D.ENTRIES.find(x => x.id === id);
+    if (!e) return;
+    sugFor = { id, sense: senseIndex(e) };
+    $('sugForm').reset();
+    $('sErr').hidden = true;
+    $('sugTitle').textContent = `مساهمة في «${e.entry_text}»`;
+    const own = (e.senses[sugFor.sense] && e.senses[sugFor.sense].countries[0]) || 'JO';
+    $('sCountry').innerHTML = Object.entries(D.COUNTRIES).map(([c, [n]]) => `<option value="${c}"${c === own ? ' selected' : ''}>${n}</option>`).join('');
+    syncSugType();
+    $('suggest').showModal();
+  }
+
+  /* ============ HERO ROTATION ============ */
+  let heroTimer;
+  function showSlide(n) {
+    hero.slide = n;
+    $('hero').querySelectorAll('.h-slide').forEach((el, i) => el.classList.toggle('on', i === n));
+    $('hero').querySelectorAll('[data-slide]').forEach((el, i) => el.setAttribute('aria-pressed', i === n));
+  }
+
+  function setPlaying(on) {
+    hero.playing = on;
+    clearInterval(heroTimer);
+    if (on) {
+      heroTimer = setInterval(() => {
+        const h = $('hero'), box = h.getBoundingClientRect();
+        if (!document.hidden && box.bottom > 0 && !h.matches(':hover') && !h.contains(document.activeElement)) {
+          showSlide(1 - hero.slide);
+        }
+      }, 8000);
+    }
+  }
+
+  /* ============ EVENT WIRING ============ */
+  function openFilters(on) {
+    $('filters').hidden = !on;
+    $('filterBtn').setAttribute('aria-expanded', on);
+  }
+
+  document.addEventListener('click', ev => {
+    const insideSearch = ev.composedPath().some(n => n.id === 'searchwrap');
+    if (!insideSearch) openFilters(false);
+
+    const t = ev.target.closest('[data-toggle],[data-sense],[data-suggest],[data-goto],[data-reset],[data-close],[data-nav],[data-country],[data-open-new],[data-cmp-shuffle],[data-more],[data-ft],[data-fc],[data-fr],[data-fx],[data-fd]');
+    if (!t) return;
+    const d = t.dataset;
+
+    if (d.toggle) {
+      state.open = state.focus = state.open === d.toggle ? null : d.toggle;
+      render();
+      const btn = $('list').querySelector(`[data-toggle="${d.toggle}"]`);
+      if (btn) btn.focus({ preventScroll: true });
+    } else if (d.sense != null) {
+      state.sense[d.id] = +d.sense;
+      state.focus = d.id;
+      render();
+      const tab = $(`t-${d.id}-${d.sense}`);
+      if (tab) tab.focus({ preventScroll: true });
+    } else if (d.suggest) openSuggestModal(d.suggest);
+    else if (d.goto) { if ($('explore') && $('explore').open) $('explore').close(); goToEntry(d.goto, d.gotoSense); }
+    else if (t.hasAttribute('data-reset')) resetAll();
+    else if (t.hasAttribute('data-close')) t.closest('dialog').close();
+    else if (d.nav) navigate(d.nav === 'world' ? [] : D.countriesOf(d.nav));
+    else if (d.country) navigate([d.country]);
+    else if (t.hasAttribute('data-open-new')) openNewWordModal();
+    else if (d.ft) { state.tones.has(d.ft) ? state.tones.delete(d.ft) : state.tones.add(d.ft); applyFilters(); }
+    else if (d.fc) { state.countries.has(d.fc) ? state.countries.delete(d.fc) : state.countries.add(d.fc); applyFilters(); }
+    else if (d.fr) {
+      const all = D.countriesOf(d.fr), has = all.every(c => state.countries.has(c));
+      all.forEach(c => (has ? state.countries.delete(c) : state.countries.add(c)));
+      applyFilters();
+    } else if (t.hasAttribute('data-fx')) resetAll();
+    else if (t.hasAttribute('data-fd')) { openFilters(false); $('split').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    else if (t.hasAttribute('data-cmp-shuffle')) { explore.compareOrder.sort(() => Math.random() - 0.5); U.renderExplore(explore); }
+    else if (t.hasAttribute('data-more')) { state.limit += 100; render(); }
+  });
+
+  // Hero clicks
+  $('hero').addEventListener('click', ev => {
+    const t = ev.target.closest('button');
+    if (!t) return;
+    const d = t.dataset;
+    if (d.slide != null) showSlide(+d.slide);
+    else if (d.hm != null) { hero.m = +d.hm; U.renderHero(hero); }
+    else if (d.hr != null) { hero.r = +d.hr; U.renderHero(hero); }
+    else if (d.hp != null) { hero.p = +d.hp; U.renderHero(hero); }
+    else if (d.show) { state.tones.clear(); navigate(D.countriesOf(d.show)); $('split').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  });
+
+  // Filter toggle & Header buttons
+  $('filterBtn').addEventListener('click', () => openFilters($('filters').hidden));
+  if ($('openNewWord')) $('openNewWord').addEventListener('click', openNewWordModal);
+  if ($('openExplore')) {
+    $('openExplore').addEventListener('click', () => {
+      explore.tab = 'compare';
+      U.renderExplore(explore);
+      $('explore').showModal();
+    });
+  }
+  if ($('exploreBody')) {
+    $('exploreBody').addEventListener('change', ev => {
+      if (ev.target.id === 'cmpA') { explore.regA = ev.target.value; U.renderExplore(explore); }
+      if (ev.target.id === 'cmpB') { explore.regB = ev.target.value; U.renderExplore(explore); }
+    });
+  }
+
+  // Forms
+  if ($('newWordForm')) {
+    $('newWordForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const word = $('nwWord').value.trim();
+      const gloss_ar = $('nwGlossAr').value.trim();
+      const example = $('nwExample').value.trim();
+      const msa = $('nwMsa').value.trim();
+      if (!word || !gloss_ar || !example || !msa) {
+        $('nwErr').textContent = 'يرجى تعبئة الكلمة والمعنى والمثال وترجمته للفصحى.';
+        $('nwErr').hidden = false;
+        return;
+      }
+      const created = await D.submitNewEntry({
+        entry_text: word,
+        country: $('nwCountry').value,
+        tone: $('nwTone').value,
+        gloss_ar,
+        gloss_en: $('nwGlossEn').value.trim(),
+        example,
+        msa
+      });
+      $('suggestNew').close();
+      goToEntry(created.id, 0);
+      toast('تم إرسال الكلمة بنجاح — ظهرت قيد المراجعة');
+    });
+  }
+
+  if ($('sType')) $('sType').addEventListener('change', syncSugType);
+  if ($('sugForm')) {
+    $('sugForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const ex = $('sType').value === 'example';
+      const text = $('sText').value.trim();
+      const msa = $('sMsa').value.trim();
+      if (!text || (ex && !msa)) {
+        $('sErr').textContent = ex ? 'اكتب الجملة بالعامية ومقابلها بالفصحى.' : 'اكتب وصف التصحيح.';
+        $('sErr').hidden = false;
+        return;
+      }
+      (state.suggestions[sugFor.id] = state.suggestions[sugFor.id] || []).push({
+        kind: ex ? 'مثال' : 'تصحيح',
+        country: $('sCountry').value,
+        sense: sugFor.sense,
+        text,
+        msa: ex ? msa : '',
+        en: ex && $('sEn') ? $('sEn').value.trim() : ''
+      });
+      $('suggest').close();
+      render();
+      toast('أُضيف الاقتراح إلى البطاقة');
+    });
+  }
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', ev => {
+    const el = ev.target;
+    if (ev.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(el.tagName) && !document.querySelector('dialog[open]')) {
+      ev.preventDefault();
+      openPalette();
+    } else if (ev.key === 'Escape' && !$('filters').hidden) {
+      openFilters(false);
+      $('filterBtn').focus();
+    } else if (el.matches('.tab') && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {
+      ev.preventDefault();
+      const tabs = [...el.parentNode.children];
+      tabs[(tabs.indexOf(el) + (ev.key === 'ArrowLeft' ? 1 : -1) + tabs.length) % tabs.length].click();
+    }
+  });
+
+// AFTER
+  /* ============ THEME TOGGLE ============ */
+  const root = document.documentElement;
+  const ICON = {
+    sun: '<svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg>',
+    moon: '<svg class="icon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>'
+  };
+  function paintTheme() {
+    const light = root.dataset.theme === 'light';
+    $('theme').innerHTML = light ? ICON.moon : ICON.sun;
+    $('theme').title = light ? 'الوضع الداكن' : 'الوضع الفاتح';
+    $('theme').setAttribute('aria-label', light ? 'الوضع الداكن' : 'الوضع الفاتح');
+    const pref = A.getThemePref();
+    document.querySelectorAll('[data-theme-pref]').forEach(b =>
+      b.setAttribute('aria-pressed', b.dataset.themePref === pref)
+    );
+  }
+  $('theme').addEventListener('click', () => {
+    const next = root.dataset.theme === 'light' ? 'dark' : 'light';
+    A.setThemePref(next);
+    paintTheme();
+  });
+
+  /* ============ AUTH & PROFILE DRAWER ============ */
+  const ROLE_LABELS = { USER: 'مستخدم', MODERATOR: 'مشرف', ADMIN: 'مدير' };
+  let authMode = 'login';
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    const isReg = mode === 'register';
+    $('authTitle').textContent = isReg ? 'إنشاء حساب جديد' : 'تسجيل الدخول';
+    $('authSubmit').textContent = isReg ? 'إنشاء الحساب' : 'تسجيل الدخول';
+    $('authUsernameField').hidden = !isReg;
+    $('authPassword').setAttribute('autocomplete', isReg ? 'new-password' : 'current-password');
+    $('authErr').hidden = true;
+    document.querySelectorAll('[data-auth-tab]').forEach(b =>
+      b.setAttribute('aria-pressed', b.dataset.authTab === mode)
+    );
+  }
+
+  function openAuthModal(mode = 'login') {
+    $('authForm').reset();
+    setAuthMode(mode);
+    $('authDialog').showModal();
+  }
+
+  function paintAuth() {
+    const u = A.getUser();
+    const logged = !!u;
+    $('openAuth').hidden = logged;
+    $('openProfile').hidden = !logged;
+    if (!logged) {
+      closeDrawer();
+      return;
+    }
+    $('headerUsername').textContent = u.username;
+    $('profUsername').textContent = u.username;
+    $('profEmail').textContent = u.email;
+    $('profRole').textContent = ROLE_LABELS[u.role] || u.role;
+
+    const pts = u.points || 0;
+    const pct = Math.min(100, Math.round((pts / 50) * 100));
+    $('profPoints').textContent = `${pts} / 50`;
+    $('profPointsBar').style.width = `${pct}%`;
+    $('profPointsHint').textContent = u.role === 'USER'
+      ? (pts >= 50 ? 'مؤهّل للترقية إلى مشرف!' : `يتبقى ${50 - pts} نقطة للترقية إلى مشرف.`)
+      : 'لديك صلاحيات إشراف في الأطلس.';
+    paintTheme();
+  }
+
+  function openDrawer() {
+    $('profileDrawer').hidden = false;
+    $('drawerBackdrop').hidden = false;
+    paintAuth();
+  }
+
+  function closeDrawer() {
+    $('profileDrawer').hidden = true;
+    $('drawerBackdrop').hidden = true;
+  }
+
+  $('openAuth').addEventListener('click', () => openAuthModal('login'));
+  $('openProfile').addEventListener('click', openDrawer);
+  $('closeDrawer').addEventListener('click', closeDrawer);
+  $('drawerBackdrop').addEventListener('click', closeDrawer);
+  $('logoutBtn').addEventListener('click', () => {
+    A.logout();
+    paintAuth();
+    toast('تم تسجيل الخروج');
+  });
+
+  document.querySelectorAll('[data-auth-tab]').forEach(btn =>
+    btn.addEventListener('click', () => setAuthMode(btn.dataset.authTab))
+  );
+  document.querySelectorAll('[data-theme-pref]').forEach(btn =>
+    btn.addEventListener('click', async () => {
+      await A.setThemePref(btn.dataset.themePref);
+      paintTheme();
+    })
+  );
+
+  $('authForm').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const email = $('authEmail').value.trim();
+    const password = $('authPassword').value;
+    const username = $('authUsername').value.trim();
+    $('authErr').hidden = true;
+    $('authSubmit').disabled = true;
+
+    try {
+      if (authMode === 'register') {
+        await A.register(username, email, password);
+        toast('تم إنشاء الحساب وتسجيل الدخول');
+      } else {
+        await A.login(email, password);
+        toast('أهلاً بك مجدداً');
+      }
+      $('authDialog').close();
+      paintAuth();
+    } catch (err) {
+      $('authErr').textContent = err.message;
+      $('authErr').hidden = false;
+    } finally {
+      $('authSubmit').disabled = false;
+    }
+  });
+
   /* ============ STARTUP ============ */
   paintTheme();
-  M.init({ onSelectRegion: selectRegion, onSelectCountry: selectCountry, onReset: resetMapAndFilters });
+  paintAuth();
+  A.refreshMe().then(() => paintAuth());  M.init({
+    onMapPick: mapPick,
+    onPickCity: cc => navigate([cc]),
+    onReset: () => navigate([]),
+    getToneOk: () => toneOk
+  });
+  initPalette();
   U.renderHero(hero);
   setPlaying(hero.playing);
   U.renderWod();

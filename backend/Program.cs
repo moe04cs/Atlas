@@ -1,13 +1,41 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
 using ArabicSlangAtlas.Backend.Data;
 using ArabicSlangAtlas.Backend.Models;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // 1. Register database services
 builder.Services.AddSingleton<DbConnectionFactory>();
 builder.Services.AddScoped<AtlasQueries>();
+builder.Services.AddScoped<AuthQueries>();
 
-// 2. Allow local frontend requests (CORS)
+// 2. Configure JWT Authentication (reads Render's JWT_SECRET, falls back to appsettings.json)
+var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET")
+    ?? builder.Configuration["Jwt:Secret"]
+    ?? throw new InvalidOperationException("JWT_SECRET is not configured.");
+
+var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret));
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = false,
+            ValidateAudience = false,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = signingKey
+        };
+    });
+
+builder.Services.AddAuthorization();
+
+// 3. Allow frontend requests (CORS)
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
@@ -18,8 +46,81 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 app.UseCors("AllowFrontend");
+app.UseAuthentication();
+app.UseAuthorization();
 
-// 3. Minimal API Routes
+string CreateToken(UserDto user)
+{
+    var claims = new[]
+    {
+        new Claim(ClaimTypes.NameIdentifier, user.UserId.ToString()),
+        new Claim(ClaimTypes.Name, user.Username),
+        new Claim(ClaimTypes.Email, user.Email),
+        new Claim(ClaimTypes.Role, user.Role)
+    };
+
+    var creds = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256);
+    var token = new JwtSecurityToken(
+        claims: claims,
+        expires: DateTime.UtcNow.AddDays(14),
+        signingCredentials: creds
+    );
+    return new JwtSecurityTokenHandler().WriteToken(token);
+}
+
+// 4. Auth Routes
+app.MapPost("/api/auth/register", async (RegisterRequest req, AuthQueries auth) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Username) || req.Username.Trim().Length < 3)
+        return Results.BadRequest(new { error = "اسم المستخدم يجب أن يكون 3 أحرف على الأقل." });
+    if (string.IsNullOrWhiteSpace(req.Email) || !req.Email.Contains('@'))
+        return Results.BadRequest(new { error = "يرجى إدخال بريد إلكتروني صحيح." });
+    if (string.IsNullOrWhiteSpace(req.Password) || req.Password.Length < 6)
+        return Results.BadRequest(new { error = "كلمة المرور يجب أن تكون 6 أحرف على الأقل." });
+
+    var (user, error) = await auth.RegisterAsync(req);
+    if (user is null)
+        return Results.Conflict(new { error });
+
+    return Results.Ok(new AuthResponse(CreateToken(user), user));
+});
+
+app.MapPost("/api/auth/login", async (LoginRequest req, AuthQueries auth) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrWhiteSpace(req.Password))
+        return Results.BadRequest(new { error = "يرجى إدخال البريد الإلكتروني وكلمة المرور." });
+
+    var user = await auth.LoginAsync(req);
+    if (user is null)
+        return Results.Unauthorized();
+
+    return Results.Ok(new AuthResponse(CreateToken(user), user));
+});
+
+app.MapGet("/api/auth/me", async (ClaimsPrincipal principal, AuthQueries auth) =>
+{
+    var idClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!int.TryParse(idClaim, out var userId))
+        return Results.Unauthorized();
+
+    var user = await auth.GetByIdAsync(userId);
+    return user is null ? Results.Unauthorized() : Results.Ok(user);
+}).RequireAuthorization();
+
+app.MapPut("/api/auth/theme", async (ThemePrefRequest req, ClaimsPrincipal principal, AuthQueries auth) =>
+{
+    var idClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!int.TryParse(idClaim, out var userId))
+        return Results.Unauthorized();
+
+    if (req.ThemePref is not ("system" or "light" or "dark"))
+        return Results.BadRequest(new { error = "Invalid theme preference." });
+
+    await auth.UpdateThemeAsync(userId, req.ThemePref);
+    return Results.Ok(new { themePref = req.ThemePref });
+}).RequireAuthorization();
+
+// 5. Existing Atlas Routes
 app.MapGet("/api/dialects", async (AtlasQueries db) =>
     Results.Ok(await db.GetDialectsAsync()));
 

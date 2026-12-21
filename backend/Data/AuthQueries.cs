@@ -1,0 +1,128 @@
+using ArabicSlangAtlas.Backend.Models;
+using Npgsql;
+
+namespace ArabicSlangAtlas.Backend.Data;
+
+public class AuthQueries
+{
+    private readonly DbConnectionFactory _dbFactory;
+
+    public AuthQueries(DbConnectionFactory dbFactory)
+    {
+        _dbFactory = dbFactory;
+    }
+
+    public async Task<(UserDto? User, string? Error)> RegisterAsync(RegisterRequest req)
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+        var username = req.Username.Trim();
+        var email = req.Email.Trim().ToLowerInvariant();
+        var passwordHash = BCrypt.Net.BCrypt.HashPassword(req.Password);
+
+        const string sql = """
+            INSERT INTO users (username, email, password_hash)
+            VALUES (@username, @email, @passwordHash)
+            RETURNING user_id, username, email, role, points, theme_pref;
+            """;
+
+        try
+        {
+            await using var cmd = new NpgsqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("username", username);
+            cmd.Parameters.AddWithValue("email", email);
+            cmd.Parameters.AddWithValue("passwordHash", passwordHash);
+
+            await using var reader = await cmd.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return (new UserDto(
+                    UserId: reader.GetInt32(0),
+                    Username: reader.GetString(1),
+                    Email: reader.GetString(2),
+                    Role: reader.GetString(3),
+                    Points: reader.GetInt32(4),
+                    ThemePref: reader.GetString(5)
+                ), null);
+            }
+            return (null, "Could not create user.");
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23505")
+        {
+            return (null, "اسم المستخدم أو البريد الإلكتروني مسجّل مسبقاً.");
+        }
+    }
+
+    public async Task<UserDto?> LoginAsync(LoginRequest req)
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+        var email = req.Email.Trim().ToLowerInvariant();
+        const string sql = """
+            SELECT user_id, username, email, password_hash, role, points, theme_pref
+            FROM users
+            WHERE LOWER(email) = @email;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("email", email);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync()) return null;
+
+        var hash = reader.GetString(3);
+        if (!BCrypt.Net.BCrypt.Verify(req.Password, hash)) return null;
+
+        return new UserDto(
+            UserId: reader.GetInt32(0),
+            Username: reader.GetString(1),
+            Email: reader.GetString(2),
+            Role: reader.GetString(4),
+            Points: reader.GetInt32(5),
+            ThemePref: reader.GetString(6)
+        );
+    }
+
+    public async Task<UserDto?> GetByIdAsync(int userId)
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+        const string sql = """
+            SELECT user_id, username, email, role, points, theme_pref
+            FROM users
+            WHERE user_id = @userId;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("userId", userId);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync()) return null;
+
+        return new UserDto(
+            UserId: reader.GetInt32(0),
+            Username: reader.GetString(1),
+            Email: reader.GetString(2),
+            Role: reader.GetString(3),
+            Points: reader.GetInt32(4),
+            ThemePref: reader.GetString(5)
+        );
+    }
+
+    public async Task<bool> UpdateThemeAsync(int userId, string themePref)
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+        const string sql = """
+            UPDATE users
+            SET theme_pref = @themePref
+            WHERE user_id = @userId;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("themePref", themePref);
+        cmd.Parameters.AddWithValue("userId", userId);
+
+        return await cmd.ExecuteNonQueryAsync() > 0;
+    }
+}

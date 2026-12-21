@@ -16,8 +16,8 @@ window.AtlasUI = (function () {
   function renderHero(hero) {
     const M = D.MEANINGS[hero.m];
     const P = D.PAIRS[hero.p];
-    const pairEntry = D.ENTRIES.find(e => e.id === P.id) || D.ENTRIES[0];
-    const word = pairEntry ? pairEntry.entry_text : P.id;
+    const pairEntry = D.ENTRIES.find(e => e.id === P.id || D.norm(e.entry_text) === D.norm(P.word || P.id));
+    const word = P.word || (pairEntry ? pairEntry.entry_text : P.id);
 
     $('hTitle').textContent = `كيف تقول «${M.name}»؟`;
     $('hMeanings').innerHTML = D.MEANINGS.map((x, i) =>
@@ -28,12 +28,11 @@ window.AtlasUI = (function () {
     ).join('');
     $('hEx').innerHTML = `<span>«${M.ex[hero.r]}»</span><button type="button" class="h-link" data-show="${D.RKEYS[hero.r]}">مداخل ${D.REGIONS[D.RKEYS[hero.r]]} في الأطلس</button>`;
 
-    const side = x => `<div class="h-side"><small>${x[0]}</small><h3>${x[1]}</h3><p>«${x[2]}»</p><button type="button" class="h-link" data-goto="${P.id}" data-goto-sense="${x[3]}">اعرض هذا المعنى</button></div>`;
+    const side = x => `<div class="h-side"><small>${x[0]}</small><h3>${x[1]}</h3><p>«${x[2]}»</p>${pairEntry ? `<button type="button" class="h-link" data-goto="${pairEntry.id}" data-goto-sense="${x[3]}">اعرض هذا المعنى</button>` : ''}</div>`;
     $('hDuo').innerHTML = side(P.a) + `<div class="h-big">${D.esc(word)}</div>` + side(P.b);
-    $('hPairs').innerHTML = D.PAIRS.map((y, i) => {
-      const en = D.ENTRIES.find(e => e.id === y.id);
-      return `<button type="button" class="chip" data-hp="${i}" aria-pressed="${i === hero.p}">${en ? en.entry_text : y.id}</button>`;
-    }).join('');
+    $('hPairs').innerHTML = D.PAIRS.map((y, i) =>
+      `<button type="button" class="chip" data-hp="${i}" aria-pressed="${i === hero.p}">${y.word || y.id}</button>`
+    ).join('');
   }
 
   function renderWod() {
@@ -109,7 +108,7 @@ window.AtlasUI = (function () {
     $('count').textContent = `${D.entryCount(visible.length)} من ${D.ENTRIES.length}`;
     if (!visible.length) {
       $('list').innerHTML = `<div class="empty">
-        <p>لا يوجد مدخل يطابق ${state.q ? `«${D.esc($('q').value)}»` : 'هذه التصفية'}.</p>
+        <p>لا يوجد مدخل يطابق ${state.q ? `«${D.esc(state.q)}»` : 'هذه التصفية'}.</p>
         <p class="hint">يمكنك اقتراح هذه الكلمة لتُضاف إلى الأطلس.</p>
         <div style="display:flex;gap:8px;justify-content:center;margin-top:12px">
           <button type="button" class="btn" data-reset>أظهر كل المداخل</button>
@@ -119,7 +118,14 @@ window.AtlasUI = (function () {
       return;
     }
 
-    $('list').innerHTML = visible.slice(0, 100).map(e => {
+    const limit = state.limit || 100;
+    let slice = visible.slice(0, limit);
+    if (state.open && !slice.some(e => e.id === state.open)) {
+      const target = visible.find(e => e.id === state.open);
+      if (target) slice = [target, ...slice];
+    }
+
+    $('list').innerHTML = slice.map(e => {
       const open = state.open === e.id;
       const i = senseIndex(e);
       const q = state.q;
@@ -147,7 +153,9 @@ window.AtlasUI = (function () {
           <div class="card-actions"><button type="button" class="btn" data-suggest="${e.id}">اقترح تعديلاً أو أضف مثالاً</button></div>
         </div>` : ''}
       </article>`;
-    }).join('');
+    }).join('') + (visible.length > limit
+      ? `<button type="button" class="btn" data-more style="justify-self:center;margin-top:8px">عرض المزيد (${visible.length - limit} متبقي)</button>`
+      : '');
   }
 
   /* ---- 4. BLURRED SPOTLIGHT SEARCH + WINDOWS-LIKE HOVER PREVIEW ---- */

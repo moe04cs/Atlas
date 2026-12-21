@@ -170,8 +170,8 @@ window.AtlasData = (function () {
   ];
 
   const PAIRS = [
-    { id: 'afya', a: ['بلاد الشام', 'الصحة والقوة', 'يعطيك العافية.', 0], b: ['المغرب', 'النار', 'قرّب من العافية باش تسخن.', 1] },
-    { id: 'mashi', a: ['مصر', 'حسناً', 'ماشي، هكلّمك بالليل.', 0], b: ['المغرب', 'ليس', 'ماشي مشكل.', 1] }
+    { id: 'afya', word: 'عافية', a: ['بلاد الشام', 'الصحة والقوة', 'يعطيك العافية.', 0], b: ['المغرب', 'النار', 'قرّب من العافية باش تسخن.', 1] },
+    { id: 'mashi', word: 'ماشي', a: ['مصر', 'حسناً', 'ماشي، هكلّمك بالليل.', 0], b: ['المغرب', 'ليس', 'ماشي مشكل.', 1] }
   ];
 
   /* ============ ARABIC NORMALIZATION & SEARCH ============ */
@@ -320,9 +320,13 @@ const CODE_ALIASES = {
 
     // 2. Fire POST to Render API in background (if endpoint exists)
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      const token = window.AtlasAuth ? window.AtlasAuth.getToken() : null;
+      if (token) headers.Authorization = `Bearer ${token}`;
+
       await fetch(`${API_BASE_URL}/entries`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           headword: payload.entry_text,
           definitionAr: payload.gloss_ar,
