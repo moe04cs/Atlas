@@ -43,11 +43,19 @@
         const row = document.createElement('div');
         row.className = 'mod-item';
         row.innerHTML = `
-          <div>
-            <strong>${esc(item.headword)}</strong>
-            <div class="hint">${esc(item.submittedByUsername || 'مستخدم')}</div>
+          <div style="display:grid;gap:4px;text-align:start;width:100%">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong style="font-size:1.1em">${esc(item.headword)}</strong>
+              <span class="badge plain">${esc(item.tone || 'محايد')}</span>
+            </div>
+            ${item.definitionAr ? `<div><b>المعنى:</b> ${esc(item.definitionAr)}</div>` : ''}
+            ${item.glossEn ? `<div class="hint ltr" lang="en">${esc(item.glossEn)}</div>` : ''}
+            ${(item.dialectNameAr || item.dialectCode) ? `<div class="hint"><b>اللهجة:</b> ${esc(item.dialectNameAr || item.dialectCode)}</div>` : ''}
+            ${item.exampleText ? `<div class="hint"><b>مثال:</b> «${esc(item.exampleText)}»</div>` : ''}
+            ${item.msaTranslation ? `<div class="hint"><b>الفصحى:</b> ${esc(item.msaTranslation)}</div>` : ''}
+            <div class="hint">أُرسل بواسطة: ${esc(item.submittedByUsername || 'مستخدم')}</div>
           </div>
-          <div class="mod-actions">
+          <div class="mod-actions" style="margin-top:8px">
             <button type="button" class="btn primary" data-approve="${item.entryId}">قبول</button>
             <button type="button" class="btn" data-reject="${item.entryId}">رفض</button>
           </div>
@@ -57,14 +65,16 @@
 
       list.querySelectorAll('[data-approve]').forEach(btn =>
         btn.addEventListener('click', async () => {
-          await A.authFetch(`/mod/entries/${btn.dataset.approve}/approve`, { method: 'POST' });
+          const r = await A.authFetch(`/mod/entries/${btn.dataset.approve}/approve`, { method: 'POST' });
+          if (!r.ok) return toast('تعذّر قبول الكلمة');
           toast('تم قبول الكلمة ومنح النقاط');
           loadPending();
         })
       );
       list.querySelectorAll('[data-reject]').forEach(btn =>
         btn.addEventListener('click', async () => {
-          await A.authFetch(`/mod/entries/${btn.dataset.reject}/reject`, { method: 'POST' });
+          const r = await A.authFetch(`/mod/entries/${btn.dataset.reject}/reject`, { method: 'POST' });
+          if (!r.ok) return toast('تعذّر رفض الكلمة');
           toast('تم رفض الكلمة');
           loadPending();
         })

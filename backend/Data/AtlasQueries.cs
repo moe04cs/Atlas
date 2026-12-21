@@ -267,10 +267,27 @@ public class AtlasQueries
     await using var conn = await _dbFactory.CreateOpenConnectionAsync();
 
     const string sql = """
-        SELECT e.entry_id, e.headword, e.status, u.username, e.submitted_by
+        SELECT
+            e.entry_id,
+            e.headword,
+            e.status,
+            u.username,
+            e.submitted_by,
+            e.tone,
+            MAX(s.definition_ar) AS definition_ar,
+            MAX(s.gloss_en) AS gloss_en,
+            MAX(d.code) AS dialect_code,
+            MAX(d.name_ar) AS dialect_name_ar,
+            MAX(ex.example_text) AS example_text,
+            MAX(ex.msa_translation) AS msa_translation
         FROM entries e
         LEFT JOIN users u ON u.user_id = e.submitted_by
-        WHERE e.status = 'PENDING'
+        LEFT JOIN senses s ON s.entry_id = e.entry_id
+        LEFT JOIN sense_dialects sd ON sd.sense_id = s.sense_id
+        LEFT JOIN dialects d ON d.dialect_id = sd.dialect_id
+        LEFT JOIN examples ex ON ex.sense_dialect_id = sd.sense_dialect_id
+        WHERE e.status = 'PENDING' OR s.status = 'PENDING'
+        GROUP BY e.entry_id, e.headword, e.status, u.username, e.submitted_by, e.tone
         ORDER BY e.entry_id DESC;
         """;
 
@@ -285,7 +302,14 @@ public class AtlasQueries
         headword = reader.GetString(1),
         status = reader.GetString(2),
         submittedByUsername = reader.IsDBNull(3) ? null : reader.GetString(3),
-        submittedById = reader.IsDBNull(4) ? (int?)null : reader.GetInt32(4)
+        submittedById = reader.IsDBNull(4) ? (int?)null : reader.GetInt32(4),
+        tone = reader.IsDBNull(5) ? null : reader.GetString(5),
+        definitionAr = reader.IsDBNull(6) ? null : reader.GetString(6),
+        glossEn = reader.IsDBNull(7) ? null : reader.GetString(7),
+        dialectCode = reader.IsDBNull(8) ? null : reader.GetString(8),
+        dialectNameAr = reader.IsDBNull(9) ? null : reader.GetString(9),
+        exampleText = reader.IsDBNull(10) ? null : reader.GetString(10),
+        msaTranslation = reader.IsDBNull(11) ? null : reader.GetString(11)
       });
     }
     return list;
