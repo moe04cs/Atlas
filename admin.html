@@ -88,6 +88,14 @@
           <button
             type="button"
             class="chip"
+            data-dtab="entries"
+            aria-pressed="false"
+          >
+            إدارة الكلمات
+          </button>
+          <button
+            type="button"
+            class="chip"
             data-dtab="pending"
             aria-pressed="true"
           >
@@ -113,6 +121,42 @@
           <div id="adminModList" class="mod-list"></div>
           <p class="hint" id="adminModEmpty" hidden>
             لا توجد كلمات قيد المراجعة حالياً.
+          </p>
+        </section>
+        <!-- Manage / Delete Entries Tab -->
+        <section id="tabEntries" class="profile-card" hidden>
+          <div
+            style="
+              display: flex;
+              flex-wrap: wrap;
+              justify-content: space-between;
+              align-items: center;
+              gap: 10px;
+              margin-bottom: 14px;
+            "
+          >
+            <h2 style="font-size: 18px">البحث وحذف الكلمات</h2>
+            <div style="display: flex; gap: 8px; flex: 1; max-width: 420px">
+              <input
+                id="entrySearch"
+                type="search"
+                placeholder="ابحث عن كلمة أو معنى لحذفها..."
+                style="
+                  flex: 1;
+                  background: var(--bg);
+                  border: 1px solid var(--line);
+                  border-radius: 8px;
+                  padding: 6px 12px;
+                "
+              />
+              <button type="button" class="btn primary" id="entrySearchBtn">
+                بحث
+              </button>
+            </div>
+          </div>
+          <div id="adminEntriesList" class="mod-list"></div>
+          <p class="hint" id="adminEntriesEmpty" hidden>
+            لا توجد كلمات مطابقة.
           </p>
         </section>
 

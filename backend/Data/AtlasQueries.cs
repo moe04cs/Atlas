@@ -477,4 +477,59 @@ public class AtlasQueries
     cmd.Parameters.AddWithValue("status", status);
     return await cmd.ExecuteNonQueryAsync() > 0;
   }
+  public async Task<bool> DeleteEntryAsync(int entryId)
+  {
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+    await using var tx = await conn.BeginTransactionAsync();
+
+    try
+    {
+      const string exSql = """
+          DELETE FROM examples ex
+          USING sense_dialects sd, senses s
+          WHERE ex.sense_dialect_id = sd.sense_dialect_id
+            AND sd.sense_id = s.sense_id
+            AND s.entry_id = @entryId;
+          """;
+      await using (var cmd = new NpgsqlCommand(exSql, conn, tx))
+      {
+        cmd.Parameters.AddWithValue("entryId", entryId);
+        await cmd.ExecuteNonQueryAsync();
+      }
+
+      const string sdSql = """
+          DELETE FROM sense_dialects sd
+          USING senses s
+          WHERE sd.sense_id = s.sense_id
+            AND s.entry_id = @entryId;
+          """;
+      await using (var cmd = new NpgsqlCommand(sdSql, conn, tx))
+      {
+        cmd.Parameters.AddWithValue("entryId", entryId);
+        await cmd.ExecuteNonQueryAsync();
+      }
+
+      foreach (var table in new[] { "senses", "entry_votes", "entry_reports" })
+      {
+        await using var cmd = new NpgsqlCommand($"DELETE FROM {table} WHERE entry_id = @entryId;", conn, tx);
+        cmd.Parameters.AddWithValue("entryId", entryId);
+        await cmd.ExecuteNonQueryAsync();
+      }
+
+      int deleted;
+      await using (var cmd = new NpgsqlCommand("DELETE FROM entries WHERE entry_id = @entryId;", conn, tx))
+      {
+        cmd.Parameters.AddWithValue("entryId", entryId);
+        deleted = await cmd.ExecuteNonQueryAsync();
+      }
+
+      await tx.CommitAsync();
+      return deleted > 0;
+    }
+    catch
+    {
+      await tx.RollbackAsync();
+      throw;
+    }
+  }
 }

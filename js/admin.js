@@ -19,13 +19,17 @@
     return String(s || '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   }
 
-  // Tab switching
+// Tab switching
   document.querySelectorAll('[data-dtab]').forEach(btn => {
     btn.addEventListener('click', () => {
       const tab = btn.dataset.dtab;
       document.querySelectorAll('[data-dtab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dtab === tab));
       $('tabPending').hidden = tab !== 'pending';
+      $('tabEntries').hidden = tab !== 'entries';
       $('tabUsers').hidden = tab !== 'users';
+      if (tab === 'entries' && $('adminEntriesList') && !$('adminEntriesList').children.length) {
+        searchEntries('');
+      }
     });
   });
 
@@ -82,6 +86,76 @@
     } catch (e) {
       console.warn('Failed to load pending queue', e);
     }
+  }
+  async function searchEntries(query) {
+    const list = $('adminEntriesList');
+    if (!list) return;
+    list.innerHTML = '<p class="hint">جارٍ البحث...</p>';
+    $('adminEntriesEmpty').hidden = true;
+
+    try {
+      const q = encodeURIComponent((query || '').trim());
+      const res = await A.authFetch(`/entries?q=${q}&status=ALL&limit=50`);
+      if (!res.ok) return;
+      const raw = await res.json();
+
+      // Deduplicate by entryId in case a word has multiple senses
+      const seen = new Set();
+      const items = raw.filter(x => {
+        if (seen.has(x.entryId)) return false;
+        seen.add(x.entryId);
+        return true;
+      });
+
+      list.innerHTML = '';
+      $('adminEntriesEmpty').hidden = items.length > 0;
+
+      items.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'mod-item';
+        row.innerHTML = `
+          <div style="display:grid;gap:4px;text-align:start;width:100%">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong>${esc(item.headword)}</strong>
+              <span class="badge plain">${esc(item.status || 'APPROVED')}</span>
+            </div>
+            ${item.definitionAr ? `<div class="hint">${esc(item.definitionAr)}</div>` : ''}
+            ${item.dialectNamesAr && item.dialectNamesAr.length ? `<div class="hint">${esc(item.dialectNamesAr.join('، '))}</div>` : ''}
+          </div>
+          <div class="mod-actions">
+            <button type="button" class="btn" data-delete-entry="${item.entryId}" data-word="${esc(item.headword)}" style="color:var(--danger)">حذف</button>
+          </div>
+        `;
+        list.appendChild(row);
+      });
+
+      list.querySelectorAll('[data-delete-entry]').forEach(btn =>
+        btn.addEventListener('click', async () => {
+          const word = btn.dataset.word;
+          if (!confirm(`هل أنت متأكد من حذف الكلمة «${word}» نهائياً؟`)) return;
+          const r = await A.authFetch(`/mod/entries/${btn.dataset.deleteEntry}`, { method: 'DELETE' });
+          if (r.ok) {
+            toast(`تم حذف «${word}»`);
+            btn.closest('.mod-item').remove();
+            loadPending();
+          } else {
+            toast('تعذّر حذف الكلمة');
+          }
+        })
+      );
+    } catch (e) {
+      console.warn('Failed to search entries', e);
+      list.innerHTML = '<p class="hint">تعذّر تحميل النتائج.</p>';
+    }
+  }
+
+  if ($('entrySearchBtn')) {
+    $('entrySearchBtn').addEventListener('click', () => searchEntries($('entrySearch').value));
+  }
+  if ($('entrySearch')) {
+    $('entrySearch').addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') searchEntries($('entrySearch').value);
+    });
   }
 
   function renderUsers(list, currentUserId) {

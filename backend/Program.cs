@@ -176,6 +176,15 @@ app.MapPost("/api/mod/entries/{id:int}/reject", async (int id, ClaimsPrincipal p
     await db.UpdateEntryStatusAsync(id, "REJECTED");
     return Results.Ok(new { entryId = id, status = "REJECTED" });
 }).RequireAuthorization();
+app.MapDelete("/api/mod/entries/{id:int}", async (int id, ClaimsPrincipal principal, AtlasQueries db) =>
+{
+    var role = principal.FindFirstValue(ClaimTypes.Role);
+    if (role is not ("ADMIN"))
+        return Results.Forbid();
+
+    var ok = await db.DeleteEntryAsync(id);
+    return ok ? Results.Ok(new { entryId = id, deleted = true }) : Results.NotFound();
+}).RequireAuthorization();
 
 // ============ ADMIN-ONLY USER MANAGEMENT ============
 app.MapGet("/api/admin/users", async (ClaimsPrincipal principal, AuthQueries auth) =>
