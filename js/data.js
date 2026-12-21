@@ -318,26 +318,43 @@ const CODE_ALIASES = {
     };
     ENTRIES.unshift(localEntry);
 
-    // 2. Fire POST to Render API in background (if endpoint exists)
+    // 2. Look up the real dialectId and POST to Render API
     try {
+      const dialectRes = await fetch(`${API_BASE_URL}/dialects`);
+      if (!dialectRes.ok) {
+        throw new Error(`Failed to fetch dialects (${dialectRes.status})`);
+      }
+      const dialects = await dialectRes.json();
+      const targetCode = (payload.country || '').toUpperCase();
+      const match = dialects.find(d => (d.code || '').toUpperCase() === targetCode);
+
+      if (!match) {
+        throw new Error(`Unknown dialect code: ${payload.country}`);
+      }
+
       const headers = { 'Content-Type': 'application/json' };
       const token = window.AtlasAuth ? window.AtlasAuth.getToken() : null;
       if (token) headers.Authorization = `Bearer ${token}`;
 
-      await fetch(`${API_BASE_URL}/entries`, {
+      const res = await fetch(`${API_BASE_URL}/entries`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
           headword: payload.entry_text,
           definitionAr: payload.gloss_ar,
-          definitionEn: payload.gloss_en || '',
-          dialectCode: payload.country,
+          glossEn: payload.gloss_en || null,
+          dialectId: match.dialectId,
           city: payload.city || null,
           tone: payload.tone,
-          exampleText: payload.example,
-          msaTranslation: payload.msa
+          exampleText: payload.example || null,
+          msaTranslation: payload.msa || null
         })
       });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        console.warn(`POST /entries returned ${res.status}:`, errText);
+      }
     } catch (err) {
       console.warn('POST to Render API failed (saved in current session):', err);
     }

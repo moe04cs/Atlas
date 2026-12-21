@@ -133,6 +133,9 @@ app.MapPost("/api/entries", async (CreateEntryRequest req, ClaimsPrincipal princ
     if (string.IsNullOrWhiteSpace(req.Headword) || string.IsNullOrWhiteSpace(req.DefinitionAr))
         return Results.BadRequest(new { error = "Headword and DefinitionAr are required." });
 
+    if (req.DialectId <= 0)
+        return Results.BadRequest(new { error = "Invalid dialectId." });
+
     var idClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
     if (!int.TryParse(idClaim, out var userId))
         return Results.Unauthorized();
