@@ -90,10 +90,12 @@ window.AtlasUI = (function () {
     const q = state.q;
     return `<div class="sense" role="tabpanel" id="p-${e.id}" aria-labelledby="t-${e.id}-${i}">
       <div class="gloss"><strong>${D.hl(s.gloss_ar, q)}</strong><span class="ltr" lang="en">${D.hl(s.gloss_en, q)}</span></div>
+      <div class="sense-meta">
+        <span class="meta-pill pos">${D.esc(s.pos)}</span>
+        <span class="meta-pill tone">${D.esc(s.tone)}</span>
+      </div>
       <div class="used">
-        <span class="badge plain">${D.esc(s.pos)}</span>
-        <span class="badge plain">${D.esc(s.tone)}</span>
-        يُستعمل في:
+        <span class="used-label">يُستعمل في:</span>
         ${s.countries.map(c => `<span class="badge${state.countries.has(c) ? '' : ' plain'}">${D.COUNTRIES[c] ? D.COUNTRIES[c][0] : c}</span>`).join('')}
       </div>
       ${s.examples.map(x => `<div class="ex">
