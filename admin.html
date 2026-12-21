@@ -17,7 +17,7 @@
         <div class="brand">
           <div>
             <h1>لوحة الإدارة والإشراف</h1>
-            <small>لَهَجاتُنا </small>
+            <small>لَهَجاتُنا</small>
           </div>
         </div>
         <div></div>
@@ -46,7 +46,7 @@
           class="dash-stats"
           style="
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
             gap: 12px;
             margin-bottom: 20px;
           "
@@ -56,6 +56,14 @@
             <strong
               id="statPending"
               style="display: block; font-size: 28px; color: var(--amber)"
+              >0</strong
+            >
+          </div>
+          <div class="profile-card">
+            <span class="hint">بلاغات واقتراحات مفتوحة</span>
+            <strong
+              id="statReports"
+              style="display: block; font-size: 28px; color: var(--danger)"
               >0</strong
             >
           </div>
@@ -84,7 +92,15 @@
         </div>
 
         <!-- Tabs -->
-        <div class="h-switch" style="margin-bottom: 16px">
+        <div class="h-switch" style="margin-bottom: 16px; flex-wrap: wrap">
+          <button
+            type="button"
+            class="chip"
+            data-dtab="pending"
+            aria-pressed="true"
+          >
+            المراجعة
+          </button>
           <button
             type="button"
             class="chip"
@@ -96,10 +112,10 @@
           <button
             type="button"
             class="chip"
-            data-dtab="pending"
-            aria-pressed="true"
+            data-dtab="reports"
+            aria-pressed="false"
           >
-            المراجعة
+            البلاغات والاقتراحات
           </button>
           <button
             type="button"
@@ -123,7 +139,8 @@
             لا توجد كلمات قيد المراجعة حالياً.
           </p>
         </section>
-        <!-- Manage / Delete Entries Tab -->
+
+        <!-- Manage / Edit / Delete Entries Tab -->
         <section id="tabEntries" class="profile-card" hidden>
           <div
             style="
@@ -135,12 +152,12 @@
               margin-bottom: 14px;
             "
           >
-            <h2 style="font-size: 18px">البحث وحذف الكلمات</h2>
+            <h2 style="font-size: 18px">البحث وتعديل وحذف الكلمات</h2>
             <div style="display: flex; gap: 8px; flex: 1; max-width: 420px">
               <input
                 id="entrySearch"
                 type="search"
-                placeholder="ابحث عن كلمة أو معنى لحذفها..."
+                placeholder="ابحث عن كلمة أو معنى..."
                 style="
                   flex: 1;
                   background: var(--bg);
@@ -157,6 +174,17 @@
           <div id="adminEntriesList" class="mod-list"></div>
           <p class="hint" id="adminEntriesEmpty" hidden>
             لا توجد كلمات مطابقة.
+          </p>
+        </section>
+
+        <!-- Reports & Suggestions Tab -->
+        <section id="tabReports" class="profile-card" hidden>
+          <h2 style="font-size: 18px; margin-bottom: 12px">
+            البلاغات واقتراحات التعديل والأمثلة
+          </h2>
+          <div id="adminReportsList" class="mod-list"></div>
+          <p class="hint" id="adminReportsEmpty" hidden>
+            لا توجد بلاغات أو اقتراحات مفتوحة حالياً.
           </p>
         </section>
 
@@ -213,6 +241,52 @@
         </section>
       </div>
     </main>
+
+    <!-- Edit Entry Modal -->
+    <dialog id="editEntryDialog" class="small" aria-labelledby="editEntryTitle">
+      <div class="dlg-head">
+        <h2 id="editEntryTitle">تعديل الكلمة</h2>
+        <button class="btn" type="button" id="closeEditDialog">إلغاء</button>
+      </div>
+      <form class="dlg-body" id="editEntryForm" novalidate>
+        <input type="hidden" id="editEntryId" />
+        <div class="field">
+          <label for="editHeadword">الكلمة بالعامية</label>
+          <input id="editHeadword" type="text" required />
+        </div>
+        <div class="field">
+          <label for="editTone">النبرة</label>
+          <select id="editTone">
+            <option value="محايد">محايد</option>
+            <option value="ودّي">ودّي</option>
+            <option value="مدح ومجاملة">مدح ومجاملة</option>
+            <option value="ساخر أو انتقادي">ساخر أو انتقادي</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="editDefAr">المعنى بالعربية الفصحى</label>
+          <input id="editDefAr" type="text" required />
+        </div>
+        <div class="field">
+          <label for="editGlossEn"
+            ><span class="ltr">English meaning</span> (اختياري)</label
+          >
+          <input id="editGlossEn" type="text" dir="ltr" />
+        </div>
+        <div class="field">
+          <label for="editExample">مثال بالعامية (اختياري)</label>
+          <textarea id="editExample" rows="2"></textarea>
+        </div>
+        <div class="field">
+          <label for="editMsa">ترجمة المثال بالفصحى (اختياري)</label>
+          <textarea id="editMsa" rows="2"></textarea>
+        </div>
+        <p class="error" id="editErr" role="alert" hidden></p>
+        <button class="btn primary" type="submit" id="editSubmit">
+          حفظ التعديلات
+        </button>
+      </form>
+    </dialog>
 
     <div class="toast" id="toast" role="status" hidden></div>
 

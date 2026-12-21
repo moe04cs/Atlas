@@ -550,31 +550,55 @@
   }
 
   if ($('sType')) $('sType').addEventListener('change', syncSugType);
-  if ($('sugForm')) {
-    $('sugForm').addEventListener('submit', ev => {
+if ($('sugForm')) {
+    $('sugForm').addEventListener('submit', async ev => {
       ev.preventDefault();
       const ex = $('sType').value === 'example';
       const text = $('sText').value.trim();
       const msa = $('sMsa').value.trim();
+      const en = ex && $('sEn') ? $('sEn').value.trim() : '';
+      const country = $('sCountry').value;
       if (!text || (ex && !msa)) {
         $('sErr').textContent = ex ? 'اكتب الجملة بالعامية ومقابلها بالفصحى.' : 'اكتب وصف التصحيح.';
         $('sErr').hidden = false;
         return;
       }
+
+      const entry = D.ENTRIES.find(x => x.id === sugFor.id);
+      const entryId = entry && (entry.entryId || entry.id);
+
+      // Build structured suggestion text for the moderation dashboard
+      const tag = ex ? '[اقتراح مثال]' : '[اقتراح تعديل]';
+      const countryLabel = D.COUNTRIES[country] ? D.COUNTRIES[country][0] : country;
+      const reason = ex
+        ? `${tag} (${countryLabel})\nالعامية: ${text}\nالفصحى: ${msa}${en ? `\nEN: ${en}` : ''}`
+        : `${tag} (${countryLabel})\n${text}`;
+
+      if (/^\d+$/.test(String(entryId))) {
+        try {
+          const res = await A.authFetch(`/entries/${entryId}/report`, {
+            method: 'POST',
+            body: JSON.stringify({ reason })
+          });
+          if (!res.ok) throw new Error('Failed');
+        } catch (e) {
+          console.warn('Could not send suggestion to server:', e);
+        }
+      }
+
       (state.suggestions[sugFor.id] = state.suggestions[sugFor.id] || []).push({
         kind: ex ? 'مثال' : 'تصحيح',
-        country: $('sCountry').value,
+        country,
         sense: sugFor.sense,
         text,
         msa: ex ? msa : '',
-        en: ex && $('sEn') ? $('sEn').value.trim() : ''
+        en
       });
       $('suggest').close();
       render();
-      toast('أُضيف الاقتراح إلى البطاقة');
+      toast('تم إرسال اقتراحك للمراجعة، شكراً لك');
     });
   }
-
   // Keyboard shortcuts
   document.addEventListener('keydown', ev => {
     const el = ev.target;

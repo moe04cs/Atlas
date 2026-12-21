@@ -268,6 +268,7 @@ const CODE_ALIASES = {
 
     return {
       id,
+      entryId: raw.entryId, // <-- ADD THIS LINE
       entry_text,
       normalized: raw.normalizedText || norm(entry_text),
       root: '—',

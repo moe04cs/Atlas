@@ -4,6 +4,7 @@
   const A = window.AtlasAuth;
   const $ = id => document.getElementById(id);
   let allUsers = [];
+  const entriesCache = new Map();
 
   let toastTimer;
   function toast(msg) {
@@ -19,20 +20,25 @@
     return String(s || '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   }
 
-// Tab switching
+  // Tab switching
   document.querySelectorAll('[data-dtab]').forEach(btn => {
     btn.addEventListener('click', () => {
       const tab = btn.dataset.dtab;
       document.querySelectorAll('[data-dtab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dtab === tab));
       $('tabPending').hidden = tab !== 'pending';
       $('tabEntries').hidden = tab !== 'entries';
+      $('tabReports').hidden = tab !== 'reports';
       $('tabUsers').hidden = tab !== 'users';
       if (tab === 'entries' && $('adminEntriesList') && !$('adminEntriesList').children.length) {
         searchEntries('');
       }
+      if (tab === 'reports') {
+        loadReports();
+      }
     });
   });
 
+  /* ============ 1. PENDING QUEUE ============ */
   async function loadPending() {
     try {
       const res = await A.authFetch('/mod/pending');
@@ -87,6 +93,20 @@
       console.warn('Failed to load pending queue', e);
     }
   }
+
+  /* ============ 2. MANAGE / EDIT / DELETE ENTRIES ============ */
+  function openEditModal(item) {
+    $('editEntryId').value = item.entryId;
+    $('editHeadword').value = item.headword || '';
+    $('editTone').value = item.tone || 'محايد';
+    $('editDefAr').value = item.definitionAr || '';
+    $('editGlossEn').value = item.glossEn || '';
+    $('editExample').value = item.exampleText || '';
+    $('editMsa').value = item.msaTranslation || '';
+    $('editErr').hidden = true;
+    $('editEntryDialog').showModal();
+  }
+
   async function searchEntries(query) {
     const list = $('adminEntriesList');
     if (!list) return;
@@ -99,7 +119,6 @@
       if (!res.ok) return;
       const raw = await res.json();
 
-      // Deduplicate by entryId in case a word has multiple senses
       const seen = new Set();
       const items = raw.filter(x => {
         if (seen.has(x.entryId)) return false;
@@ -109,8 +128,10 @@
 
       list.innerHTML = '';
       $('adminEntriesEmpty').hidden = items.length > 0;
+      entriesCache.clear();
 
       items.forEach(item => {
+        entriesCache.set(String(item.entryId), item);
         const row = document.createElement('div');
         row.className = 'mod-item';
         row.innerHTML = `
@@ -123,11 +144,19 @@
             ${item.dialectNamesAr && item.dialectNamesAr.length ? `<div class="hint">${esc(item.dialectNamesAr.join('، '))}</div>` : ''}
           </div>
           <div class="mod-actions">
+            <button type="button" class="btn" data-edit-entry="${item.entryId}">تعديل</button>
             <button type="button" class="btn" data-delete-entry="${item.entryId}" data-word="${esc(item.headword)}" style="color:var(--danger)">حذف</button>
           </div>
         `;
         list.appendChild(row);
       });
+
+      list.querySelectorAll('[data-edit-entry]').forEach(btn =>
+        btn.addEventListener('click', () => {
+          const item = entriesCache.get(btn.dataset.editEntry);
+          if (item) openEditModal(item);
+        })
+      );
 
       list.querySelectorAll('[data-delete-entry]').forEach(btn =>
         btn.addEventListener('click', async () => {
@@ -157,7 +186,118 @@
       if (ev.key === 'Enter') searchEntries($('entrySearch').value);
     });
   }
+  if ($('closeEditDialog')) {
+    $('closeEditDialog').addEventListener('click', () => $('editEntryDialog').close());
+  }
+  if ($('editEntryForm')) {
+    $('editEntryForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const id = $('editEntryId').value;
+      const headword = $('editHeadword').value.trim();
+      const definitionAr = $('editDefAr').value.trim();
+      if (!headword || !definitionAr) {
+        $('editErr').textContent = 'يرجى تعبئة الكلمة والمعنى.';
+        $('editErr').hidden = false;
+        return;
+      }
+      $('editErr').hidden = true;
+      $('editSubmit').disabled = true;
 
+      try {
+        const res = await A.authFetch(`/mod/entries/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            headword,
+            definitionAr,
+            glossEn: $('editGlossEn').value.trim() || null,
+            tone: $('editTone').value,
+            exampleText: $('editExample').value.trim() || null,
+            msaTranslation: $('editMsa').value.trim() || null
+          })
+        });
+        if (!res.ok) {
+          $('editErr').textContent = 'تعذّر حفظ التعديلات.';
+          $('editErr').hidden = false;
+          return;
+        }
+        $('editEntryDialog').close();
+        toast('تم تحديث الكلمة بنجاح');
+        searchEntries($('entrySearch') ? $('entrySearch').value : '');
+      } catch (e) {
+        $('editErr').textContent = 'حدث خطأ أثناء الاتصال بالخادم.';
+        $('editErr').hidden = false;
+      } finally {
+        $('editSubmit').disabled = false;
+      }
+    });
+  }
+
+  /* ============ 3. REPORTS & SUGGESTIONS ============ */
+  async function loadReports() {
+    try {
+      const res = await A.authFetch('/mod/reports');
+      if (!res.ok) return;
+      const items = await res.json();
+      if ($('statReports')) $('statReports').textContent = items.length;
+      const list = $('adminReportsList');
+      if (!list) return;
+      list.innerHTML = '';
+      $('adminReportsEmpty').hidden = items.length > 0;
+
+      items.forEach(item => {
+        const isSuggestion = String(item.reason || '').startsWith('[اقتراح');
+        const badgeText = isSuggestion ? 'اقتراح تعديل / مثال' : 'بلاغ';
+        const row = document.createElement('div');
+        row.className = 'mod-item';
+        row.innerHTML = `
+          <div style="display:grid;gap:4px;text-align:start;width:100%">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong>${esc(item.headword)}</strong>
+              <span class="badge ${isSuggestion ? '' : 'warn'}">${badgeText}</span>
+            </div>
+            <div style="white-space:pre-line">${esc(item.reason)}</div>
+            <div class="hint">بواسطة: ${esc(item.reportedBy || 'مستخدم')}</div>
+          </div>
+          <div class="mod-actions" style="margin-top:8px">
+            <button type="button" class="btn" data-rep-edit="${esc(item.headword)}" data-rep-entry="${item.entryId}">تعديل الكلمة</button>
+            <button type="button" class="btn primary" data-rep-status="RESOLVED" data-rep-id="${item.reportId}">تم الحل</button>
+            <button type="button" class="btn" data-rep-status="DISMISSED" data-rep-id="${item.reportId}">تجاهل</button>
+          </div>
+        `;
+        list.appendChild(row);
+      });
+
+      list.querySelectorAll('[data-rep-edit]').forEach(btn =>
+        btn.addEventListener('click', async () => {
+          const entryId = Number(btn.dataset.repEntry);
+          const q = encodeURIComponent(btn.dataset.repEdit);
+          const res = await A.authFetch(`/entries?q=${q}&status=ALL&limit=20`);
+          if (!res.ok) return toast('تعذّر تحميل بيانات الكلمة');
+          const found = await res.json();
+          const match = found.find(x => x.entryId === entryId) || found[0];
+          if (match) openEditModal(match);
+          else toast('لم يتم العثور على الكلمة');
+        })
+      );
+
+      list.querySelectorAll('[data-rep-status]').forEach(btn =>
+        btn.addEventListener('click', async () => {
+          const status = btn.dataset.repStatus;
+          const r = await A.authFetch(`/mod/reports/${btn.dataset.repId}?status=${status}`, { method: 'PUT' });
+          if (r.ok) {
+            toast(status === 'RESOLVED' ? 'تم إغلاق البلاغ كمحلول' : 'تم تجاهل البلاغ');
+            loadReports();
+          } else {
+            toast('تعذّر تحديث حالة البلاغ');
+          }
+        })
+      );
+    } catch (e) {
+      console.warn('Failed to load reports', e);
+    }
+  }
+
+  /* ============ 4. USERS MANAGEMENT (ADMIN ONLY) ============ */
   function renderUsers(list, currentUserId) {
     const tbody = $('usersTbody');
     tbody.innerHTML = '';
@@ -256,6 +396,7 @@
     }
     $('dashContent').hidden = false;
     loadPending();
+    loadReports();
 
     if (u.role === 'ADMIN') {
       $('usersTabBtn').hidden = false;
