@@ -25,7 +25,8 @@ public record EntryDto(
     string[] DialectCodes,
     string[] DialectNamesAr,
     string? ExampleText,
-    string? MsaTranslation
+    string? MsaTranslation,
+    string? ExamplesJson = null
 );
 
 // 3. Sent by POST /api/entries (from your "Add Slang" modal)
@@ -37,7 +38,8 @@ public record CreateEntryRequest(
     int DialectId,
     string? ExampleText,
     string? MsaTranslation,
-    string? CreatedBy
+    string? CreatedBy,
+    List<int>? DialectIds = null
 );
 
 public record VoteRequest(int Vote); // 1 = upvote, -1 = downvote, 0 = remove vote

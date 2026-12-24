@@ -188,7 +188,7 @@
 
   const isArabicText = str => /[\u0600-\u06FF]/.test(str || '');
 
-  function previewPalette(i) {
+function previewPalette(i) {
     if (!$('pList') || !$('pCard')) return;
     pSel = i;
     $('pList').querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-current', n === i));
@@ -196,7 +196,6 @@
     if (!e) { $('pCard').innerHTML = ''; return; }
     if ($('pCard').dataset.id === e.id && $('pCard').firstChild) return;
     $('pCard').dataset.id = e.id;
-    const codes = [...new Set((e.senses || []).flatMap(s => s.countries || []))];
 
     const sensesHtml = (e.senses || []).map(s => {
       const hasAr = isArabicText(s.gloss_ar);
@@ -210,21 +209,31 @@
         ? `<span class="sn-en ltr" lang="en">${D.esc(enVal)}</span>`
         : '';
 
+      const examplesHtml = (s.examples || []).map(ex => {
+        const cName = D.COUNTRIES[ex.country] ? D.COUNTRIES[ex.country][0] : ex.country;
+        return `<div class="ex" style="grid-template-columns:1fr;margin-top:8px;gap:6px">
+          <div class="d"><span class="k">العامية (${D.esc(cName)})</span><p>${D.esc(ex.dialect || '')}</p></div>
+          ${ex.msa_translation ? `<div><span class="k">الفصحى</span><p>${D.esc(ex.msa_translation)}</p></div>` : ''}
+          ${ex.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><p>${D.esc(ex.en)}</p></div>` : ''}
+        </div>`;
+      }).join('');
+
       return `<div class="sn">
         <div class="sn-head">${mainMeaning} <span class="badge plain">${D.esc(s.tone || 'محايد')}</span></div>
         ${subEn}
+        ${examplesHtml}
       </div>`;
     }).join('');
 
     $('pCard').innerHTML = `<article class="win">
       <header><strong>${D.esc(e.entry_text)}</strong><span>${D.entryRegions(e).map(r => `<span class="badge">${D.REGIONS[r]}</span>`).join(' ')}</span></header>
       <div class="in">
-        ${M && M.miniMap ? M.miniMap(codes) : ''}
         ${sensesHtml}
         <button type="button" class="btn primary" data-i="${i}">افتح في الأطلس</button>
       </div>
     </article>`;
   }
+
 
   function openPalette() {
     if (!$('palette') || !$('pq')) return;
@@ -275,6 +284,19 @@
   }
 
   /* ============ MODALS (NEW WORD + EDIT) ============ */
+  let nwSelectedCountries = [];
+
+  function renderNwCountryPills() {
+    const box = $('nwCountryPills');
+    if (!box) return;
+    box.innerHTML = nwSelectedCountries.map(code => {
+      const name = D.COUNTRIES[code] ? D.COUNTRIES[code][0] : code;
+      return `<button type="button" class="opt" data-rm-nw-country="${code}" title="إزالة ${name}" style="display:inline-flex;align-items:center;gap:6px">
+        <span>${name}</span><span aria-hidden="true">×</span>
+      </button>`;
+    }).join('');
+  }
+
   function openNewWordModal() {
     if (!A.isLoggedIn()) {
       openAuthModal('login');
@@ -284,7 +306,13 @@
     if (!$('newWordForm') || !$('suggestNew')) return;
     $('newWordForm').reset();
     if ($('nwErr')) $('nwErr').hidden = true;
-    $('nwCountry').innerHTML = Object.entries(D.COUNTRIES).map(([c, [n]]) => `<option value="${c}">${n}</option>`).join('');
+
+    nwSelectedCountries = [];
+    renderNwCountryPills();
+
+    $('nwCountry').innerHTML =
+      '<option value="">اختر دولة لإضافتها...</option>' +
+      Object.entries(D.COUNTRIES).map(([c, [n]]) => `<option value="${c}">${n}</option>`).join('');
     $('nwTone').innerHTML = D.TONES.map(t => `<option value="${t}">${t}</option>`).join('');
     $('suggestNew').showModal();
   }
@@ -393,7 +421,7 @@
       return;
     }
 
-    const reportBtn = ev.target.closest('[data-report]');
+const reportBtn = ev.target.closest('[data-report]');
     if (reportBtn) {
       if (!A.isLoggedIn()) {
         openAuthModal('login');
@@ -405,16 +433,7 @@
         toast('لا يمكن الإبلاغ عن كلمة قيد المراجعة');
         return;
       }
-      const reason = prompt('ما سبب الإبلاغ عن هذه الكلمة؟ (مثال: معنى خاطئ، كلمة مكررة، محتوى غير لائق)');
-      if (!reason || reason.trim().length < 3) return;
-
-      A.authFetch(`/entries/${entryId}/report`, {
-        method: 'POST',
-        body: JSON.stringify({ reason: reason.trim() })
-      }).then(res => {
-        if (res.ok) toast('تم إرسال البلاغ للمراجعة، شكراً لك');
-        else toast('تعذّر إرسال البلاغ');
-      }).catch(() => toast('تعذّر إرسال البلاغ'));
+      openReportModal(entryId);
       return;
     }
 
@@ -514,6 +533,25 @@
   }
 
   // Forms
+  if ($('nwCountry')) {
+    $('nwCountry').addEventListener('change', () => {
+      const code = $('nwCountry').value;
+      if (code && !nwSelectedCountries.includes(code)) {
+        nwSelectedCountries.push(code);
+        renderNwCountryPills();
+      }
+      $('nwCountry').value = '';
+    });
+  }
+
+  if ($('nwCountryPills')) {
+    $('nwCountryPills').addEventListener('click', ev => {
+      const btn = ev.target.closest('[data-rm-nw-country]');
+      if (!btn) return;
+      nwSelectedCountries = nwSelectedCountries.filter(c => c !== btn.dataset.rmNwCountry);
+      renderNwCountryPills();
+    });
+  }
   if ($('newWordForm')) {
     $('newWordForm').addEventListener('submit', async ev => {
       ev.preventDefault();
@@ -522,8 +560,10 @@
       const gloss_ar = $('nwGlossAr').value.trim();
       const example = $('nwExample').value.trim();
       const msa = $('nwMsa').value.trim();
-      if (!word || !gloss_ar || !example || !msa) {
-        $('nwErr').textContent = 'يرجى تعبئة الكلمة والمعنى والمثال وترجمته للفصحى.';
+      if (!word || !gloss_ar || !example || !msa || !nwSelectedCountries.length) {
+        $('nwErr').textContent = !nwSelectedCountries.length
+          ? 'يرجى اختيار دولة واحدة على الأقل.'
+          : 'يرجى تعبئة الكلمة والمعنى والمثال وترجمته للفصحى.';
         $('nwErr').hidden = false;
         return;
       }
@@ -531,7 +571,8 @@
       try {
         const created = await D.submitNewEntry({
           entry_text: word,
-          country: $('nwCountry').value,
+          country: nwSelectedCountries[0],
+          countries: [...nwSelectedCountries],
           city,
           tone: $('nwTone').value,
           gloss_ar,
@@ -597,6 +638,53 @@ if ($('sugForm')) {
       $('suggest').close();
       render();
       toast('تم إرسال اقتراحك للمراجعة، شكراً لك');
+    });
+  }
+  let reportForId = null;
+
+  function openReportModal(entryId) {
+    if (!$('repForm') || !$('reportDialog')) return;
+    reportForId = entryId;
+    const entry = D.ENTRIES.find(x => String(x.entryId || x.id) === String(entryId));
+    $('repForm').reset();
+    if ($('repErr')) $('repErr').hidden = true;
+    if ($('repTitle')) {
+      $('repTitle').textContent = entry ? `الإبلاغ عن «${entry.entry_text}»` : 'الإبلاغ عن كلمة';
+    }
+    $('reportDialog').showModal();
+  }
+
+  if ($('repForm')) {
+    $('repForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      if (!reportForId) return;
+      const category = $('repCategory').value;
+      const details = $('repDetails').value.trim();
+
+      if (category === 'سبب آخر' && details.length < 3) {
+        $('repErr').textContent = 'يرجى كتابة سبب الإبلاغ في خانة التفاصيل.';
+        $('repErr').hidden = false;
+        return;
+      }
+
+      const reason = details ? `${category} — ${details}` : category;
+      $('repErr').hidden = true;
+      $('repSubmit').disabled = true;
+
+      try {
+        const res = await A.authFetch(`/entries/${reportForId}/report`, {
+          method: 'POST',
+          body: JSON.stringify({ reason })
+        });
+        if (!res.ok) throw new Error('Failed');
+        $('reportDialog').close();
+        toast('تم إرسال البلاغ للمراجعة، شكراً لك');
+      } catch (e) {
+        $('repErr').textContent = 'تعذّر إرسال البلاغ، حاول مجدداً.';
+        $('repErr').hidden = false;
+      } finally {
+        $('repSubmit').disabled = false;
+      }
     });
   }
   // Keyboard shortcuts

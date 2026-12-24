@@ -89,7 +89,17 @@ public class AtlasQueries
                 COALESCE(ARRAY_AGG(DISTINCT d.code ORDER BY d.code) FILTER (WHERE d.code IS NOT NULL), '{}') AS dialect_codes,
                 COALESCE(ARRAY_AGG(DISTINCT d.name_ar ORDER BY d.name_ar) FILTER (WHERE d.name_ar IS NOT NULL), '{}') AS dialect_names_ar,
                 MAX(ex.example_text) AS example_text,
-                MAX(ex.msa_translation) AS msa_translation
+                MAX(ex.msa_translation) AS msa_translation,
+                COALESCE(
+                    JSON_AGG(
+                        DISTINCT JSONB_BUILD_OBJECT(
+                            'dialectCode', d.code,
+                            'exampleText', ex.example_text,
+                            'msaTranslation', ex.msa_translation
+                        )
+                    ) FILTER (WHERE ex.example_text IS NOT NULL AND ex.example_text <> ''),
+                    '[]'::json
+                ) AS examples_json
             """);
 
     sql.AppendLine(hasQuery
@@ -148,7 +158,8 @@ public class AtlasQueries
           DialectCodes: reader.GetFieldValue<string[]>(8),
           DialectNamesAr: reader.GetFieldValue<string[]>(9),
           ExampleText: reader.IsDBNull(10) ? null : reader.GetString(10),
-          MsaTranslation: reader.IsDBNull(11) ? null : reader.GetString(11)
+          MsaTranslation: reader.IsDBNull(11) ? null : reader.GetString(11),
+          ExamplesJson: reader.IsDBNull(12) ? "[]" : reader.GetString(12)
       ));
     }
 
@@ -211,25 +222,36 @@ public class AtlasQueries
       senseCmd.Parameters.AddWithValue("@createdBy", createdByLabel);
       int senseId = Convert.ToInt32(await senseCmd.ExecuteScalarAsync());
 
-      const string sdSql = """
-                INSERT INTO sense_dialects (sense_id, dialect_id, is_primary, status, created_by)
-                VALUES (@senseId, @dialectId, TRUE, 'PENDING', @createdBy)
-                RETURNING sense_dialect_id;
-                """;
-      await using var sdCmd = new NpgsqlCommand(sdSql, conn, tx);
-      sdCmd.Parameters.AddWithValue("@senseId", senseId);
-      sdCmd.Parameters.AddWithValue("@dialectId", req.DialectId);
-      sdCmd.Parameters.AddWithValue("@createdBy", createdByLabel);
-      int senseDialectId = Convert.ToInt32(await sdCmd.ExecuteScalarAsync());
+      // Save all selected countries (falls back to single DialectId if DialectIds is empty)
+      var targetDialectIds = (req.DialectIds != null && req.DialectIds.Count > 0)
+          ? req.DialectIds.Distinct().ToList()
+          : new List<int> { req.DialectId };
 
-      if (!string.IsNullOrWhiteSpace(req.ExampleText))
+      int primarySdId = 0;
+      for (int i = 0; i < targetDialectIds.Count; i++)
+      {
+        const string sdSql = """
+                  INSERT INTO sense_dialects (sense_id, dialect_id, is_primary, status, created_by)
+                  VALUES (@senseId, @dialectId, @isPrimary, 'PENDING', @createdBy)
+                  RETURNING sense_dialect_id;
+                  """;
+        await using var sdCmd = new NpgsqlCommand(sdSql, conn, tx);
+        sdCmd.Parameters.AddWithValue("@senseId", senseId);
+        sdCmd.Parameters.AddWithValue("@dialectId", targetDialectIds[i]);
+        sdCmd.Parameters.AddWithValue("@isPrimary", i == 0);
+        sdCmd.Parameters.AddWithValue("@createdBy", createdByLabel);
+        int sdId = Convert.ToInt32(await sdCmd.ExecuteScalarAsync());
+        if (i == 0) primarySdId = sdId;
+      }
+
+      if (primarySdId > 0 && !string.IsNullOrWhiteSpace(req.ExampleText))
       {
         const string exSql = """
                     INSERT INTO examples (sense_dialect_id, example_text, msa_translation, status, created_by)
                     VALUES (@sdId, @exText, @msa, 'PENDING', @createdBy);
                     """;
         await using var exCmd = new NpgsqlCommand(exSql, conn, tx);
-        exCmd.Parameters.AddWithValue("@sdId", senseDialectId);
+        exCmd.Parameters.AddWithValue("@sdId", primarySdId);
         exCmd.Parameters.AddWithValue("@exText", req.ExampleText.Trim());
         exCmd.Parameters.AddWithValue("@msa", (object?)req.MsaTranslation?.Trim() ?? DBNull.Value);
         exCmd.Parameters.AddWithValue("@createdBy", createdByLabel);
@@ -371,6 +393,7 @@ public class AtlasQueries
       throw;
     }
   }
+
   public async Task<(int Upvotes, int Downvotes, int MyVote)> VoteEntryAsync(int entryId, int userId, int vote)
   {
     await using var conn = await _dbFactory.CreateOpenConnectionAsync();
@@ -477,6 +500,7 @@ public class AtlasQueries
     cmd.Parameters.AddWithValue("status", status);
     return await cmd.ExecuteNonQueryAsync() > 0;
   }
+
   public async Task<bool> DeleteEntryAsync(int entryId)
   {
     await using var conn = await _dbFactory.CreateOpenConnectionAsync();

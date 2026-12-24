@@ -262,9 +262,27 @@ const CODE_ALIASES = {
 
     const glossAr = raw.definitionAr || raw.glossEn || '—';
     const glossEn = raw.glossEn || raw.definitionEn || '';
-    const examples = raw.exampleText
-      ? [X(finalCodes[0], raw.exampleText, raw.msaTranslation || '', '')]
-      : [];
+let examples = [];
+    if (raw.examplesJson) {
+      try {
+        const parsed = typeof raw.examplesJson === 'string'
+          ? JSON.parse(raw.examplesJson)
+          : raw.examplesJson;
+        if (Array.isArray(parsed) && parsed.length) {
+          examples = parsed
+            .filter(ex => ex && ex.exampleText)
+            .map(ex => {
+              const cc = extractCode(ex.dialectCode) || finalCodes[0];
+              return X(cc, ex.exampleText, ex.msaTranslation || '', '');
+            });
+        }
+      } catch (e) {
+        console.warn('Could not parse examplesJson:', e);
+      }
+    }
+    if (!examples.length && raw.exampleText) {
+      examples = [X(finalCodes[0], raw.exampleText, raw.msaTranslation || '', '')];
+    }
 
     return {
       id,
@@ -301,7 +319,11 @@ const CODE_ALIASES = {
     return false;
   }
 
-  async function submitNewEntry(payload) {
+async function submitNewEntry(payload) {
+    const selectedCodes = (payload.countries && payload.countries.length)
+      ? payload.countries
+      : [payload.country];
+
     // 1. Add immediately to local UI with pending flag so the user sees it right away
     const localEntry = {
       id: 'new-' + Date.now(),
@@ -311,26 +333,28 @@ const CODE_ALIASES = {
       origin: 'مقترح من مستخدم — بانتظار اعتماد المشرف.',
       pending: true,
       senses: [
-        S(payload.tone, 'تعبير', payload.gloss_ar, payload.gloss_en || '', [payload.country], [
-          X(payload.country, payload.example, payload.msa, '')
+        S(payload.tone, 'تعبير', payload.gloss_ar, payload.gloss_en || '', selectedCodes, [
+          X(selectedCodes[0], payload.example, payload.msa, '')
         ])
       ],
       equiv: {}
     };
     ENTRIES.unshift(localEntry);
 
-    // 2. Look up the real dialectId and POST to Render API
+    // 2. Look up the real dialectId(s) and POST to Render API
     try {
       const dialectRes = await fetch(`${API_BASE_URL}/dialects`);
       if (!dialectRes.ok) {
         throw new Error(`Failed to fetch dialects (${dialectRes.status})`);
       }
       const dialects = await dialectRes.json();
-      const targetCode = (payload.country || '').toUpperCase();
-      const match = dialects.find(d => (d.code || '').toUpperCase() === targetCode);
+      const matchedIds = selectedCodes
+        .map(code => dialects.find(d => (d.code || '').toUpperCase() === (code || '').toUpperCase()))
+        .filter(Boolean)
+        .map(d => d.dialectId);
 
-      if (!match) {
-        throw new Error(`Unknown dialect code: ${payload.country}`);
+      if (!matchedIds.length) {
+        throw new Error(`Unknown dialect code: ${selectedCodes.join(', ')}`);
       }
 
       const headers = { 'Content-Type': 'application/json' };
@@ -344,7 +368,8 @@ const CODE_ALIASES = {
           headword: payload.entry_text,
           definitionAr: payload.gloss_ar,
           glossEn: payload.gloss_en || null,
-          dialectId: match.dialectId,
+          dialectId: matchedIds[0],
+          dialectIds: matchedIds,
           city: payload.city || null,
           tone: payload.tone,
           exampleText: payload.example || null,

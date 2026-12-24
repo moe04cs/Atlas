@@ -284,11 +284,33 @@
             <label for="nwWord">الكلمة بالعامية</label>
             <input id="nwWord" type="text" placeholder="مثال: طفران" required />
           </div>
-          <div class="field-row">
-            <div class="field">
-              <label for="nwCountry">الدولة / اللهجة</label>
-              <select id="nwCountry"></select>
+          <div class="field">
+            <label for="nwCountry"
+              >الدولة / اللهجة (يمكن اختيار أكثر من دولة)</label
+            >
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex-wrap: wrap;
+              "
+            >
+              <select id="nwCountry" style="flex: 0 0 180px"></select>
+              <div
+                id="nwCountryPills"
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 6px;
+                  flex-wrap: wrap;
+                  flex: 1;
+                "
+              ></div>
             </div>
+          </div>
+
+          <div class="field-row">
             <div class="field">
               <label for="nwCity">المدينة (اختياري)</label>
               <input
@@ -380,6 +402,41 @@
           </div>
           <p class="error" id="sErr" role="alert" hidden></p>
           <button class="btn primary" type="submit">أضف الاقتراح</button>
+        </form>
+      </dialog>
+      <!-- ============ REPORT ENTRY MODAL ============ -->
+      <dialog id="reportDialog" class="small" aria-labelledby="repTitle">
+        <div class="dlg-head">
+          <h2 id="repTitle">الإبلاغ عن كلمة</h2>
+          <button class="btn" type="button" data-close>إلغاء</button>
+        </div>
+        <form class="dlg-body" id="repForm" novalidate>
+          <div class="field">
+            <label for="repCategory">سبب الإبلاغ</label>
+            <select id="repCategory">
+              <option value="معنى خاطئ أو غير دقيق">
+                معنى خاطئ أو غير دقيق
+              </option>
+              <option value="كلمة مكررة">كلمة مكررة</option>
+              <option value="لهجة أو دولة غير صحيحة">
+                لهجة أو دولة غير صحيحة
+              </option>
+              <option value="محتوى غير لائق">محتوى غير لائق</option>
+              <option value="سبب آخر">سبب آخر</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="repDetails">تفاصيل إضافية (اختياري)</label>
+            <textarea
+              id="repDetails"
+              rows="3"
+              placeholder="اشرح المشكلة بإيجاز..."
+            ></textarea>
+          </div>
+          <p class="error" id="repErr" role="alert" hidden></p>
+          <button class="btn primary" type="submit" id="repSubmit">
+            إرسال البلاغ
+          </button>
         </form>
       </dialog>
 
