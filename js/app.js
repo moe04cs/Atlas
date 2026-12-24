@@ -318,12 +318,34 @@ function previewPalette(i) {
   }
 
   let sugFor = null;
+  let sugSelectedCountries = [];
+
+  function renderSugCountryPills() {
+    const box = $('sCountryPills');
+    if (!box) return;
+    box.innerHTML = sugSelectedCountries.map(code => {
+      const name = D.COUNTRIES[code] ? D.COUNTRIES[code][0] : code;
+      return `<button type="button" class="opt" data-rm-s-country="${code}" title="إزالة ${name}" style="display:inline-flex;align-items:center;gap:6px">
+        <span>${name}</span><span aria-hidden="true">×</span>
+      </button>`;
+    }).join('');
+  }
+
   function syncSugType() {
     if (!$('sType')) return;
-    const ex = $('sType').value === 'example';
+    const type = $('sType').value;
+    const ex = type === 'example';
+    const isCountries = type === 'countries';
+
+    if ($('sCountryField')) $('sCountryField').hidden = isCountries;
+    if ($('sCountriesField')) $('sCountriesField').hidden = !isCountries;
     if ($('msaField')) $('msaField').hidden = !ex;
     if ($('enField')) $('enField').hidden = !ex;
-    if ($('sTextLabel')) $('sTextLabel').textContent = ex ? 'الجملة بالعامية' : 'صِف التصحيح';
+    if ($('sTextLabel')) {
+      $('sTextLabel').textContent = isCountries
+        ? 'ملاحظة أو مدينة (اختياري)'
+        : (ex ? 'الجملة بالعامية' : 'صِف التصحيح');
+    }
   }
 
   function openSuggestModal(id) {
@@ -335,13 +357,50 @@ function previewPalette(i) {
     const e = D.ENTRIES.find(x => x.id === id);
     if (!e || !$('sugForm') || !$('suggest')) return;
     sugFor = { id, sense: senseIndex(e) };
+    sugSelectedCountries = [];
+    renderSugCountryPills();
     $('sugForm').reset();
     if ($('sErr')) $('sErr').hidden = true;
     if ($('sugTitle')) $('sugTitle').textContent = `مساهمة في «${e.entry_text}»`;
+
+    const existing = new Set((e.senses[sugFor.sense] && e.senses[sugFor.sense].countries) || []);
     const own = (e.senses[sugFor.sense] && e.senses[sugFor.sense].countries[0]) || 'JO';
-    $('sCountry').innerHTML = Object.entries(D.COUNTRIES).map(([c, [n]]) => `<option value="${c}"${c === own ? ' selected' : ''}>${n}</option>`).join('');
+
+    $('sCountry').innerHTML = Object.entries(D.COUNTRIES)
+      .map(([c, [n]]) => `<option value="${c}"${c === own ? ' selected' : ''}>${n}</option>`)
+      .join('');
+
+    if ($('sCountryAdd')) {
+      $('sCountryAdd').innerHTML =
+        '<option value="">اختر دولة لإضافتها...</option>' +
+        Object.entries(D.COUNTRIES)
+          .filter(([c]) => !existing.has(c))
+          .map(([c, [n]]) => `<option value="${c}">${n}</option>`)
+          .join('');
+    }
+
     syncSugType();
     $('suggest').showModal();
+  }
+
+  if ($('sCountryAdd')) {
+    $('sCountryAdd').addEventListener('change', () => {
+      const code = $('sCountryAdd').value;
+      if (code && !sugSelectedCountries.includes(code)) {
+        sugSelectedCountries.push(code);
+        renderSugCountryPills();
+      }
+      $('sCountryAdd').value = '';
+    });
+  }
+
+  if ($('sCountryPills')) {
+    $('sCountryPills').addEventListener('click', ev => {
+      const btn = ev.target.closest('[data-rm-s-country]');
+      if (!btn) return;
+      sugSelectedCountries = sugSelectedCountries.filter(c => c !== btn.dataset.rmSCountry);
+      renderSugCountryPills();
+    });
   }
 
   /* ============ HERO ROTATION ============ */
@@ -375,6 +434,21 @@ function previewPalette(i) {
   }
 
   document.addEventListener('click', ev => {
+    const exBtn = ev.target.closest('[data-ex-prev], [data-ex-next]');
+    if (exBtn) {
+      const box = exBtn.closest('[data-ex-carousel]');
+      if (!box) return;
+      const slides = box.querySelectorAll('[data-ex-slide]');
+      if (slides.length < 2) return;
+      const cur = Number(box.dataset.exIdx || 0);
+      const step = exBtn.hasAttribute('data-ex-next') ? 1 : -1;
+      const next = (cur + step + slides.length) % slides.length;
+      box.dataset.exIdx = String(next);
+      slides.forEach((el, i) => { el.hidden = i !== next; });
+      const counter = box.querySelector('.ex-counter');
+      if (counter) counter.textContent = `${next + 1} / ${slides.length}`;
+      return;
+    }
     const cityBtn = ev.target.closest('[data-cities-toggle]');
     if (cityBtn) {
       const restEl = cityBtn.parentElement.querySelector('.cities-rest');
@@ -594,12 +668,20 @@ const reportBtn = ev.target.closest('[data-report]');
 if ($('sugForm')) {
     $('sugForm').addEventListener('submit', async ev => {
       ev.preventDefault();
-      const ex = $('sType').value === 'example';
+      const type = $('sType').value;
+      const ex = type === 'example';
+      const isCountries = type === 'countries';
       const text = $('sText').value.trim();
       const msa = $('sMsa').value.trim();
       const en = ex && $('sEn') ? $('sEn').value.trim() : '';
       const country = $('sCountry').value;
-      if (!text || (ex && !msa)) {
+
+      if (isCountries && !sugSelectedCountries.length) {
+        $('sErr').textContent = 'يرجى اختيار دولة واحدة على الأقل.';
+        $('sErr').hidden = false;
+        return;
+      }
+      if (!isCountries && (!text || (ex && !msa))) {
         $('sErr').textContent = ex ? 'اكتب الجملة بالعامية ومقابلها بالفصحى.' : 'اكتب وصف التصحيح.';
         $('sErr').hidden = false;
         return;
@@ -608,12 +690,17 @@ if ($('sugForm')) {
       const entry = D.ENTRIES.find(x => x.id === sugFor.id);
       const entryId = entry && (entry.entryId || entry.id);
 
-      // Build structured suggestion text for the moderation dashboard
-      const tag = ex ? '[اقتراح مثال]' : '[اقتراح تعديل]';
-      const countryLabel = D.COUNTRIES[country] ? D.COUNTRIES[country][0] : country;
-      const reason = ex
-        ? `${tag} (${countryLabel})\nالعامية: ${text}\nالفصحى: ${msa}${en ? `\nEN: ${en}` : ''}`
-        : `${tag} (${countryLabel})\n${text}`;
+      let reason;
+      if (isCountries) {
+        const names = sugSelectedCountries.map(c => (D.COUNTRIES[c] ? D.COUNTRIES[c][0] : c)).join('، ');
+        reason = `[اقتراح إضافة دول]\nالدول: ${names}${text ? `\nملاحظة: ${text}` : ''}`;
+      } else {
+        const tag = ex ? '[اقتراح مثال]' : '[اقتراح تعديل]';
+        const countryLabel = D.COUNTRIES[country] ? D.COUNTRIES[country][0] : country;
+        reason = ex
+          ? `${tag} (${countryLabel})\nالعامية: ${text}\nالفصحى: ${msa}${en ? `\nEN: ${en}` : ''}`
+          : `${tag} (${countryLabel})\n${text}`;
+      }
 
       if (/^\d+$/.test(String(entryId))) {
         try {
@@ -628,10 +715,12 @@ if ($('sugForm')) {
       }
 
       (state.suggestions[sugFor.id] = state.suggestions[sugFor.id] || []).push({
-        kind: ex ? 'مثال' : 'تصحيح',
-        country,
+        kind: isCountries ? 'إضافة دول' : (ex ? 'مثال' : 'تصحيح'),
+        country: isCountries ? sugSelectedCountries[0] : country,
         sense: sugFor.sense,
-        text,
+        text: isCountries
+          ? sugSelectedCountries.map(c => (D.COUNTRIES[c] ? D.COUNTRIES[c][0] : c)).join('، ') + (text ? ` — ${text}` : '')
+          : text,
         msa: ex ? msa : '',
         en
       });

@@ -137,10 +137,33 @@ window.AtlasUI = (function () {
   }
 
   /* ---- 3. ENTRY CARDS ---- */
+/* ---- 3. ENTRY CARDS ---- */
   function senseHTML(e, i, state) {
     const s = (e.senses || [])[i];
     if (!s) return '';
     const q = state.q;
+
+    const sortedExamples = [...(s.examples || [])].sort((a, b) =>
+      countryName(a.country).localeCompare(countryName(b.country), 'ar')
+    );
+
+    const examplesHtml = sortedExamples.length
+      ? `<div class="ex-carousel" data-ex-carousel data-ex-idx="0">
+          ${sortedExamples.length > 1 ? `
+            <div class="ex-nav">
+              <button type="button" class="btn square ex-btn" data-ex-prev aria-label="المثال السابق">›</button>
+              <span class="hint ex-counter">1 / ${sortedExamples.length}</span>
+              <button type="button" class="btn square ex-btn" data-ex-next aria-label="المثال التالي">‹</button>
+            </div>
+          ` : ''}
+          ${sortedExamples.map((x, idx) => `<div class="ex" data-ex-slide="${idx}"${idx === 0 ? '' : ' hidden'}>
+            <div class="d"><span class="k">العامية (${countryName(x.country)})</span><p>${D.hl(x.dialect || '', q)}</p></div>
+            <div><span class="k">الفصحى</span><p>${D.hl(x.msa_translation || '', q)}</p></div>
+            ${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><p>${D.hl(x.en, q)}</p></div>` : ''}
+          </div>`).join('')}
+        </div>`
+      : '';
+
     return `<div class="sense" role="tabpanel" id="p-${e.id}" aria-labelledby="t-${e.id}-${i}">
       <div class="gloss"><strong>${D.hl(s.gloss_ar || '—', q)}</strong><span class="ltr" lang="en">${D.hl(s.gloss_en || '', q)}</span></div>
       <div class="sense-meta">
@@ -151,11 +174,7 @@ window.AtlasUI = (function () {
         <span class="used-label">يُستعمل في:</span>
         ${(s.countries || []).map(c => `<span class="badge${state.countries.has(c) ? '' : ' plain'}">${countryName(c)}</span>`).join('')}
       </div>
-      ${(s.examples || []).map(x => `<div class="ex">
-        <div class="d"><span class="k">العامية (${countryName(x.country)})</span><p>${D.hl(x.dialect || '', q)}</p></div>
-        <div><span class="k">الفصحى</span><p>${D.hl(x.msa_translation || '', q)}</p></div>
-        ${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><p>${D.hl(x.en, q)}</p></div>` : ''}
-      </div>`).join('')}
+      ${examplesHtml}
     </div>`;
   }
 

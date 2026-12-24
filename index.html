@@ -380,25 +380,54 @@
             <label for="sType">نوع المساهمة</label>
             <select id="sType">
               <option value="example">إضافة مثال</option>
+              <option value="countries">
+                إضافة دول أخرى تُستعمل فيها الكلمة
+              </option>
               <option value="edit">تصحيح معنى أو توزيع</option>
             </select>
           </div>
-          <div class="field">
-            <label for="sCountry">الدولة</label
-            ><select id="sCountry"></select>
+          <div class="field" id="sCountryField">
+            <label for="sCountry">الدولة</label>
+            <select id="sCountry"></select>
           </div>
-          <div class="field">
-            <label for="sText" id="sTextLabel">الجملة بالعامية</label
-            ><textarea id="sText" rows="2"></textarea>
+          <div class="field" id="sCountriesField" hidden>
+            <label for="sCountryAdd"
+              >الدول الإضافية (يمكن اختيار أكثر من دولة)</label
+            >
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex-wrap: wrap;
+              "
+            >
+              <select id="sCountryAdd" style="flex: 0 0 180px"></select>
+              <div
+                id="sCountryPills"
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 6px;
+                  flex-wrap: wrap;
+                  flex: 1;
+                "
+              ></div>
+            </div>
+          </div>
+          <div class="field" id="sTextField">
+            <label for="sText" id="sTextLabel">الجملة بالعامية</label>
+            <textarea id="sText" rows="2"></textarea>
           </div>
           <div class="field" id="msaField">
-            <label for="sMsa">مقابلها بالفصحى</label
-            ><textarea id="sMsa" rows="2"></textarea>
+            <label for="sMsa">مقابلها بالفصحى</label>
+            <textarea id="sMsa" rows="2"></textarea>
           </div>
           <div class="field" id="enField">
             <label for="sEn"
               ><span class="ltr">English translation</span> (اختياري)</label
-            ><input id="sEn" dir="ltr" />
+            >
+            <input id="sEn" dir="ltr" />
           </div>
           <p class="error" id="sErr" role="alert" hidden></p>
           <button class="btn primary" type="submit">أضف الاقتراح</button>
