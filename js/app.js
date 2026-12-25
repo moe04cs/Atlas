@@ -294,17 +294,7 @@
       if (b) choosePalette(+b.dataset.i);
       else if (ev.target === $('palette')) $('palette').close();
     });
-    if ($('pAiAdd')) {
-      $('pAiAdd').addEventListener('click', () => {
-        const word = $('pq') ? $('pq').value.trim() : '';
-        $('palette').close();
-        openNewWordModal();
-        if (word && $('nwWord')) {
-          $('nwWord').value = word;
-          runAiAutoFill(word);
-        }
-      });
-    }
+    
   }
 
   /* ============ MODALS (NEW WORD + EDIT) ============ */

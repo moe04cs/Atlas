@@ -2290,3 +2290,16 @@ a.btn:hover {
   gap: 6px;
   margin-bottom: 8px;
 }
+#pList #pEmptyAiBtn {
+  width: auto;
+  justify-content: center;
+  background: var(--amber);
+  border: 1px solid var(--amber);
+  color: var(--on-amber);
+  font-weight: 700;
+  padding: 8px 18px;
+}
+
+#pList #pEmptyAiBtn:hover {
+  filter: brightness(1.06);
+}
