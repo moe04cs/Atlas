@@ -203,26 +203,61 @@ public class AtlasQueries
       entryCmd.Parameters.AddWithValue("@submittedBy", submittedBy.HasValue ? submittedBy.Value : DBNull.Value);
       int entryId = Convert.ToInt32(await entryCmd.ExecuteScalarAsync());
 
-      const string senseSql = """
-                INSERT INTO senses (entry_id, sense_number, definition_ar, gloss_en, status, created_by)
-                VALUES (
-                    @entryId,
-                    COALESCE((SELECT MAX(sense_number) + 1 FROM senses WHERE entry_id = @entryId), 1),
-                    @definitionAr,
-                    @glossEn,
-                    'PENDING',
-                    @createdBy
-                )
-                RETURNING sense_id;
-                """;
-      await using var senseCmd = new NpgsqlCommand(senseSql, conn, tx);
-      senseCmd.Parameters.AddWithValue("@entryId", entryId);
-      senseCmd.Parameters.AddWithValue("@definitionAr", req.DefinitionAr.Trim());
-      senseCmd.Parameters.AddWithValue("@glossEn", (object?)req.GlossEn?.Trim() ?? DBNull.Value);
-      senseCmd.Parameters.AddWithValue("@createdBy", createdByLabel);
-      int senseId = Convert.ToInt32(await senseCmd.ExecuteScalarAsync());
+      // Reuse an existing sense if the entry already has a matching Arabic definition or English gloss
+      string normalizedDef = NormalizeArabic(req.DefinitionAr);
+      string normalizedGlossEn = (req.GlossEn ?? string.Empty).Trim().ToLowerInvariant();
 
-      // Save all selected countries (falls back to single DialectId if DialectIds is empty)
+      const string findSenseSql = """
+          SELECT sense_id
+          FROM senses
+          WHERE entry_id = @entryId
+            AND (
+                regexp_replace(lower(trim(regexp_replace(COALESCE(definition_ar, ''), '[ً-ٰٟـ]', '', 'g'))), '\s+', ' ', 'g') = @normDef
+                OR (
+                    @normEn <> ''
+                    AND lower(trim(COALESCE(gloss_en, ''))) = @normEn
+                )
+            )
+          ORDER BY sense_number ASC, sense_id ASC
+          LIMIT 1;
+          """;
+
+      int senseId;
+      await using (var findSenseCmd = new NpgsqlCommand(findSenseSql, conn, tx))
+      {
+        findSenseCmd.Parameters.AddWithValue("@entryId", entryId);
+        findSenseCmd.Parameters.AddWithValue("@normDef", normalizedDef);
+        findSenseCmd.Parameters.AddWithValue("@normEn", normalizedGlossEn);
+        var existingSense = await findSenseCmd.ExecuteScalarAsync();
+
+        if (existingSense is int existingId)
+        {
+          senseId = existingId;
+        }
+        else
+        {
+          const string senseSql = """
+              INSERT INTO senses (entry_id, sense_number, definition_ar, gloss_en, status, created_by)
+              VALUES (
+                  @entryId,
+                  COALESCE((SELECT MAX(sense_number) + 1 FROM senses WHERE entry_id = @entryId), 1),
+                  @definitionAr,
+                  @glossEn,
+                  'PENDING',
+                  @createdBy
+              )
+              RETURNING sense_id;
+              """;
+          await using var senseCmd = new NpgsqlCommand(senseSql, conn, tx);
+          senseCmd.Parameters.AddWithValue("@entryId", entryId);
+          senseCmd.Parameters.AddWithValue("@definitionAr", req.DefinitionAr.Trim());
+          senseCmd.Parameters.AddWithValue("@glossEn", (object?)req.GlossEn?.Trim() ?? DBNull.Value);
+          senseCmd.Parameters.AddWithValue("@createdBy", createdByLabel);
+          senseId = Convert.ToInt32(await senseCmd.ExecuteScalarAsync());
+        }
+      }
+
+      // Save or reuse all selected countries (falls back to single DialectId if DialectIds is empty)
       var targetDialectIds = (req.DialectIds != null && req.DialectIds.Count > 0)
           ? req.DialectIds.Distinct().ToList()
           : new List<int> { req.DialectId };
@@ -230,35 +265,64 @@ public class AtlasQueries
       int primarySdId = 0;
       for (int i = 0; i < targetDialectIds.Count; i++)
       {
-        const string sdSql = """
-                  INSERT INTO sense_dialects (sense_id, dialect_id, is_primary, status, created_by)
-                  VALUES (@senseId, @dialectId, @isPrimary, 'PENDING', @createdBy)
-                  RETURNING sense_dialect_id;
-                  """;
-        await using var sdCmd = new NpgsqlCommand(sdSql, conn, tx);
-        sdCmd.Parameters.AddWithValue("@senseId", senseId);
-        sdCmd.Parameters.AddWithValue("@dialectId", targetDialectIds[i]);
-        sdCmd.Parameters.AddWithValue("@isPrimary", i == 0);
-        sdCmd.Parameters.AddWithValue("@createdBy", createdByLabel);
-        int sdId = Convert.ToInt32(await sdCmd.ExecuteScalarAsync());
+        const string findSdSql = """
+            SELECT sense_dialect_id
+            FROM sense_dialects
+            WHERE sense_id = @senseId AND dialect_id = @dialectId
+            ORDER BY sense_dialect_id ASC
+            LIMIT 1;
+            """;
+        int sdId;
+        await using (var findSdCmd = new NpgsqlCommand(findSdSql, conn, tx))
+        {
+          findSdCmd.Parameters.AddWithValue("@senseId", senseId);
+          findSdCmd.Parameters.AddWithValue("@dialectId", targetDialectIds[i]);
+          var existingSd = await findSdCmd.ExecuteScalarAsync();
+
+          if (existingSd is int existingSdId)
+          {
+            sdId = existingSdId;
+          }
+          else
+          {
+            const string sdSql = """
+                INSERT INTO sense_dialects (sense_id, dialect_id, is_primary, status, created_by)
+                VALUES (@senseId, @dialectId, @isPrimary, 'PENDING', @createdBy)
+                RETURNING sense_dialect_id;
+                """;
+            await using var sdCmd = new NpgsqlCommand(sdSql, conn, tx);
+            sdCmd.Parameters.AddWithValue("@senseId", senseId);
+            sdCmd.Parameters.AddWithValue("@dialectId", targetDialectIds[i]);
+            sdCmd.Parameters.AddWithValue("@isPrimary", i == 0);
+            sdCmd.Parameters.AddWithValue("@createdBy", createdByLabel);
+            sdId = Convert.ToInt32(await sdCmd.ExecuteScalarAsync());
+          }
+        }
+
         if (i == 0) primarySdId = sdId;
       }
 
       if (primarySdId > 0 && !string.IsNullOrWhiteSpace(req.ExampleText))
       {
         const string exSql = """
-                    INSERT INTO examples (sense_dialect_id, example_text, msa_translation, status, created_by)
-                    VALUES (@sdId, @exText, @msa, 'PENDING', @createdBy);
-                    """;
+            INSERT INTO examples (sense_dialect_id, example_text, msa_translation, status, created_by)
+            SELECT @sdId, @exText, @msa, 'PENDING', @createdBy
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM examples ex
+                INNER JOIN sense_dialects sd ON sd.sense_dialect_id = ex.sense_dialect_id
+                WHERE sd.sense_id = @senseId
+                  AND trim(ex.example_text) = trim(@exText)
+            );
+            """;
         await using var exCmd = new NpgsqlCommand(exSql, conn, tx);
         exCmd.Parameters.AddWithValue("@sdId", primarySdId);
+        exCmd.Parameters.AddWithValue("@senseId", senseId);
         exCmd.Parameters.AddWithValue("@exText", req.ExampleText.Trim());
         exCmd.Parameters.AddWithValue("@msa", (object?)req.MsaTranslation?.Trim() ?? DBNull.Value);
         exCmd.Parameters.AddWithValue("@createdBy", createdByLabel);
         await exCmd.ExecuteNonQueryAsync();
       }
-
-      // Sync countries (sense_dialects) if the admin passed DialectCodes
 
       await tx.CommitAsync();
       return (entryId, senseId);
@@ -310,7 +374,7 @@ public class AtlasQueries
         LEFT JOIN sense_dialects sd ON sd.sense_id = s.sense_id
         LEFT JOIN dialects d ON d.dialect_id = sd.dialect_id
         LEFT JOIN examples ex ON ex.sense_dialect_id = sd.sense_dialect_id
-        WHERE e.status = 'PENDING' OR s.status = 'PENDING'
+        WHERE e.status = 'PENDING' OR s.status = 'PENDING' OR sd.status = 'PENDING' OR ex.status = 'PENDING'
         GROUP BY e.entry_id, e.headword, e.status, u.username, e.submitted_by, e.tone
         ORDER BY e.entry_id DESC;
         """;
@@ -348,7 +412,10 @@ public class AtlasQueries
     {
       const string entrySql = """
             UPDATE entries
-            SET status = @status
+            SET status = CASE
+                WHEN @status = 'APPROVED' THEN 'APPROVED'
+                ELSE status
+            END
             WHERE entry_id = @entryId
             RETURNING submitted_by;
             """;
@@ -357,7 +424,12 @@ public class AtlasQueries
       entryCmd.Parameters.AddWithValue("status", newStatus);
       var result = await entryCmd.ExecuteScalarAsync();
 
-      const string senseSql = "UPDATE senses SET status = @status WHERE entry_id = @entryId;";
+      const string senseSql = """
+            UPDATE senses
+            SET status = @status
+            WHERE entry_id = @entryId
+              AND status = 'PENDING';
+            """;
       await using var senseCmd = new NpgsqlCommand(senseSql, conn, tx);
       senseCmd.Parameters.AddWithValue("entryId", entryId);
       senseCmd.Parameters.AddWithValue("status", newStatus);
@@ -367,7 +439,9 @@ public class AtlasQueries
             UPDATE sense_dialects sd
             SET status = @status
             FROM senses s
-            WHERE sd.sense_id = s.sense_id AND s.entry_id = @entryId;
+            WHERE sd.sense_id = s.sense_id
+              AND s.entry_id = @entryId
+              AND sd.status = 'PENDING';
             """;
       await using var sdCmd = new NpgsqlCommand(sdSql, conn, tx);
       sdCmd.Parameters.AddWithValue("entryId", entryId);
@@ -379,7 +453,9 @@ public class AtlasQueries
             SET status = @status
             FROM sense_dialects sd
             INNER JOIN senses s ON s.sense_id = sd.sense_id
-            WHERE ex.sense_dialect_id = sd.sense_dialect_id AND s.entry_id = @entryId;
+            WHERE ex.sense_dialect_id = sd.sense_dialect_id
+              AND s.entry_id = @entryId
+              AND ex.status = 'PENDING';
             """;
       await using var exCmd = new NpgsqlCommand(exSql, conn, tx);
       exCmd.Parameters.AddWithValue("entryId", entryId);
@@ -548,6 +624,7 @@ public class AtlasQueries
       throw;
     }
   }
+
   public async Task<(int Upvotes, int Downvotes, int MyVote)> VoteEntryAsync(int entryId, int userId, int vote)
   {
     await using var conn = await _dbFactory.CreateOpenConnectionAsync();
