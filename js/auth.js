@@ -34,7 +34,8 @@ window.AtlasAuth = (function () {
       else localStorage.removeItem(USER_KEY);
     } catch (e) {}
   }
-function resolveTheme(pref) {
+
+  function resolveTheme(pref) {
     if (pref === 'dark') return 'dark';
     if (pref === 'system') {
       try {
@@ -46,11 +47,12 @@ function resolveTheme(pref) {
     return 'light'; // Safe default if unset or if reading preference fails
   }
 
-function applyTheme(pref) {
-  themePref = (pref === 'system' || pref === 'light' || pref === 'dark') ? pref : 'system';
-  try { localStorage.setItem(THEME_KEY, themePref); } catch (e) {}
-  document.documentElement.dataset.theme = resolveTheme(themePref);
-}
+  function applyTheme(pref) {
+    themePref = (pref === 'system' || pref === 'light' || pref === 'dark') ? pref : 'system';
+    try { localStorage.setItem(THEME_KEY, themePref); } catch (e) {}
+    document.documentElement.dataset.theme = resolveTheme(themePref);
+  }
+
   function getToken() { return token; }
   function getUser() { return user; }
   function getThemePref() { return themePref; }
@@ -81,10 +83,30 @@ function applyTheme(pref) {
       body: JSON.stringify({ username, email, password })
     });
     if (!res.ok) throw new Error(await parseError(res, 'تعذّر إنشاء الحساب.'));
+    return res.json();
+  }
+
+  async function verifyEmail(email, code) {
+    const res = await fetch(`${D.API_BASE_URL}/auth/verify-email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, code })
+    });
+    if (!res.ok) throw new Error(await parseError(res, 'رمز التحقق غير صحيح أو منتهي الصلاحية.'));
     const data = await res.json();
     saveSession(data.token, data.user);
     if (data.user.themePref) applyTheme(data.user.themePref);
     return data.user;
+  }
+
+  async function resendCode(email) {
+    const res = await fetch(`${D.API_BASE_URL}/auth/resend-code`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email })
+    });
+    if (!res.ok) throw new Error(await parseError(res, 'تعذّر إعادة إرسال الرمز.'));
+    return res.json();
   }
 
   async function login(email, password) {
@@ -163,6 +185,8 @@ function applyTheme(pref) {
     isLoggedIn,
     authFetch,
     register,
+    verifyEmail,
+    resendCode,
     login,
     logout,
     refreshMe,

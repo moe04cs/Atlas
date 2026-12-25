@@ -989,12 +989,22 @@ const exFilterBtn = ev.target.closest('[data-ex-filter]');
   const ROLE_LABELS = { USER: 'مستخدم', MODERATOR: 'مشرف', ADMIN: 'مدير' };
   let authMode = 'login';
 
+let pendingVerifyEmail = '';
+
   function setAuthMode(mode) {
     authMode = mode;
     const isReg = mode === 'register';
-    if ($('authTitle')) $('authTitle').textContent = isReg ? 'إنشاء حساب جديد' : 'تسجيل الدخول';
-    if ($('authSubmit')) $('authSubmit').textContent = isReg ? 'إنشاء الحساب' : 'تسجيل الدخول';
+    const isVerify = mode === 'verify';
+    if ($('authTitle')) {
+      $('authTitle').textContent = isVerify ? 'تأكيد البريد الإلكتروني' : (isReg ? 'إنشاء حساب جديد' : 'تسجيل الدخول');
+    }
+    if ($('authSubmit')) {
+      $('authSubmit').textContent = isVerify ? 'تأكيد الرمز' : (isReg ? 'إنشاء الحساب' : 'تسجيل الدخول');
+    }
     if ($('authUsernameField')) $('authUsernameField').hidden = !isReg;
+    if ($('authEmail').closest('.field')) $('authEmail').closest('.field').hidden = isVerify;
+    if ($('authPassword').closest('.field')) $('authPassword').closest('.field').hidden = isVerify;
+    if ($('authVerifyField')) $('authVerifyField').hidden = !isVerify;
     if ($('authPassword')) $('authPassword').setAttribute('autocomplete', isReg ? 'new-password' : 'current-password');
     if ($('authErr')) $('authErr').hidden = true;
     document.querySelectorAll('[data-auth-tab]').forEach(b =>
@@ -1239,8 +1249,16 @@ const exFilterBtn = ev.target.closest('[data-ex-filter]');
 
       try {
         if (authMode === 'register') {
-          await A.register(username, email, password);
-          toast('تم إنشاء الحساب وتسجيل الدخول');
+          const res = await A.register(username, email, password);
+          pendingVerifyEmail = res.email || email;
+          setAuthMode('verify');
+          if ($('authCode')) $('authCode').focus();
+          toast('أرسلنا رمز التحقق إلى بريدك الإلكتروني');
+          return;
+        } else if (authMode === 'verify') {
+          const code = $('authCode') ? $('authCode').value.trim() : '';
+          await A.verifyEmail(pendingVerifyEmail, code);
+          toast('تم تأكيد بريدك الإلكتروني وتسجيل الدخول');
         } else {
           await A.login(email, password);
           toast('أهلاً بك مجدداً');
@@ -1252,6 +1270,20 @@ const exFilterBtn = ev.target.closest('[data-ex-filter]');
         $('authErr').hidden = false;
       } finally {
         $('authSubmit').disabled = false;
+      }
+    });
+  }
+  if ($('authResendBtn')) {
+    $('authResendBtn').addEventListener('click', async () => {
+      if (!pendingVerifyEmail) return;
+      $('authResendBtn').disabled = true;
+      try {
+        await A.resendCode(pendingVerifyEmail);
+        toast('تمت إعادة إرسال رمز التحقق');
+      } catch (err) {
+        toast(err.message);
+      } finally {
+        setTimeout(() => { $('authResendBtn').disabled = false; }, 15000);
       }
     });
   }

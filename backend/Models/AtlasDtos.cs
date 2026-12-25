@@ -82,3 +82,6 @@ public record ReportRequest(string Reason);
 public record AiWordRequest(string Word);
 public record AiReviewRequest(string Headword, string? DefinitionAr, string? ExampleText, string? Reason = null);
 public record AiCompareRequest(string Word, string? MeaningAr = null);
+
+public record VerifyEmailRequest(string Email, string Code);
+public record ResendCodeRequest(string Email);

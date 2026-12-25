@@ -125,9 +125,44 @@ async Task<IResult> CallGeminiJsonAsync(string prompt, IConfiguration cfg, strin
 
     return Results.Content(text ?? fallbackJson, "application/json");
 }
+async Task<bool> SendVerificationEmailAsync(string toEmail, string username, string code, IConfiguration cfg)
+{
+    var apiKey = (cfg["BREVO_API_KEY"] ?? Environment.GetEnvironmentVariable("BREVO_API_KEY"))?.Trim();
+    var senderEmail = (cfg["BREVO_SENDER_EMAIL"] ?? Environment.GetEnvironmentVariable("BREVO_SENDER_EMAIL"))?.Trim();
+    if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(senderEmail))
+    {
+        Console.WriteLine("[Email] BREVO_API_KEY or BREVO_SENDER_EMAIL is missing.");
+        return false;
+    }
 
+    using var http = new HttpClient();
+    http.DefaultRequestHeaders.Add("api-key", apiKey);
+
+    var payload = new
+    {
+        sender = new { name = "لَهَجاتُنا", email = senderEmail },
+        to = new[] { new { email = toEmail, name = username } },
+        subject = $"رمز التحقق: {code}",
+        htmlContent = $"""
+            <div dir="rtl" style="font-family:Arial,sans-serif;line-height:1.7">
+              <h2>أهلاً {System.Net.WebUtility.HtmlEncode(username)}</h2>
+              <p>رمز التحقق الخاص بحسابك في <strong>لَهَجاتُنا</strong> هو:</p>
+              <p style="font-size:28px;font-weight:bold;letter-spacing:4px">{code}</p>
+              <p>ينتهي هذا الرمز خلال 15 دقيقة.</p>
+            </div>
+            """
+    };
+
+    var res = await http.PostAsJsonAsync("https://api.brevo.com/v3/smtp/email", payload);
+    if (!res.IsSuccessStatusCode)
+    {
+        Console.WriteLine($"[Brevo Error {(int)res.StatusCode}]: {await res.Content.ReadAsStringAsync()}");
+        return false;
+    }
+    return true;
+}
 // 4. Auth Routes
-app.MapPost("/api/auth/register", async (RegisterRequest req, AuthQueries auth) =>
+app.MapPost("/api/auth/register", async (RegisterRequest req, AuthQueries auth, IConfiguration cfg) =>
 {
     if (string.IsNullOrWhiteSpace(req.Username) || req.Username.Trim().Length < 3)
         return Results.BadRequest(new { error = "اسم المستخدم يجب أن يكون 3 أحرف على الأقل." });
@@ -136,12 +171,41 @@ app.MapPost("/api/auth/register", async (RegisterRequest req, AuthQueries auth) 
     if (string.IsNullOrWhiteSpace(req.Password) || req.Password.Length < 6)
         return Results.BadRequest(new { error = "كلمة المرور يجب أن تكون 6 أحرف على الأقل." });
 
-    var (user, error) = await auth.RegisterAsync(req);
+    var (user, code, error) = await auth.RegisterAsync(req);
     if (user is null)
         return Results.Conflict(new { error });
 
+    if (code is not null)
+        await SendVerificationEmailAsync(user.Email, user.Username, code, cfg);
+
+    return Results.Ok(new { requiresVerification = true, email = user.Email });
+});
+
+app.MapPost("/api/auth/verify-email", async (VerifyEmailRequest req, AuthQueries auth) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrWhiteSpace(req.Code))
+        return Results.BadRequest(new { error = "يرجى إدخال البريد الإلكتروني ورمز التحقق." });
+
+    var user = await auth.VerifyEmailAsync(req.Email, req.Code);
+    if (user is null)
+        return Results.BadRequest(new { error = "رمز التحقق غير صحيح أو منتهي الصلاحية." });
+
     return Results.Ok(new AuthResponse(CreateToken(user), user));
 });
+
+app.MapPost("/api/auth/resend-code", async (ResendCodeRequest req, AuthQueries auth, IConfiguration cfg) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Email))
+        return Results.BadRequest(new { error = "يرجى إدخال البريد الإلكتروني." });
+
+    var code = await auth.RegenerateVerificationCodeAsync(req.Email);
+    if (code is not null)
+        await SendVerificationEmailAsync(req.Email.Trim(), "مستخدم", code, cfg);
+
+    return Results.Ok(new { sent = true });
+});
+
+
 
 app.MapPost("/api/auth/login", async (LoginRequest req, AuthQueries auth) =>
 {

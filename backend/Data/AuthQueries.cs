@@ -12,17 +12,18 @@ public class AuthQueries
         _dbFactory = dbFactory;
     }
 
-    public async Task<(UserDto? User, string? Error)> RegisterAsync(RegisterRequest req)
+    public async Task<(UserDto? User, string? Code, string? Error)> RegisterAsync(RegisterRequest req)
     {
         await using var conn = await _dbFactory.CreateOpenConnectionAsync();
 
         var username = req.Username.Trim();
         var email = req.Email.Trim().ToLowerInvariant();
         var passwordHash = BCrypt.Net.BCrypt.HashPassword(req.Password);
+        var code = Random.Shared.Next(100000, 999999).ToString();
 
         const string sql = """
-            INSERT INTO users (username, email, password_hash)
-            VALUES (@username, @email, @passwordHash)
+            INSERT INTO users (username, email, password_hash, is_verified, verification_code, verification_expires_at)
+            VALUES (@username, @email, @passwordHash, FALSE, @code, NOW() + INTERVAL '15 minutes')
             RETURNING user_id, username, email, role, points, theme_pref;
             """;
 
@@ -32,6 +33,7 @@ public class AuthQueries
             cmd.Parameters.AddWithValue("username", username);
             cmd.Parameters.AddWithValue("email", email);
             cmd.Parameters.AddWithValue("passwordHash", passwordHash);
+            cmd.Parameters.AddWithValue("code", code);
 
             await using var reader = await cmd.ExecuteReaderAsync();
             if (await reader.ReadAsync())
@@ -43,14 +45,66 @@ public class AuthQueries
                     Role: reader.GetString(3),
                     Points: reader.GetInt32(4),
                     ThemePref: reader.GetString(5)
-                ), null);
+                ), code, null);
             }
-            return (null, "Could not create user.");
+            return (null, null, "Could not create user.");
         }
         catch (PostgresException ex) when (ex.SqlState == "23505")
         {
-            return (null, "اسم المستخدم أو البريد الإلكتروني مسجّل مسبقاً.");
+            return (null, null, "اسم المستخدم أو البريد الإلكتروني مسجّل مسبقاً.");
         }
+    }
+
+    public async Task<UserDto?> VerifyEmailAsync(string email, string code)
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+        const string sql = """
+            UPDATE users
+            SET is_verified = TRUE,
+                verification_code = NULL,
+                verification_expires_at = NULL
+            WHERE LOWER(email) = @email
+              AND verification_code = @code
+              AND verification_expires_at > NOW()
+            RETURNING user_id, username, email, role, points, theme_pref;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("email", email.Trim().ToLowerInvariant());
+        cmd.Parameters.AddWithValue("code", code.Trim());
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync()) return null;
+
+        return new UserDto(
+            UserId: reader.GetInt32(0),
+            Username: reader.GetString(1),
+            Email: reader.GetString(2),
+            Role: reader.GetString(3),
+            Points: reader.GetInt32(4),
+            ThemePref: reader.GetString(5)
+        );
+    }
+
+    public async Task<string?> RegenerateVerificationCodeAsync(string email)
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+        var code = Random.Shared.Next(100000, 999999).ToString();
+        const string sql = """
+            UPDATE users
+            SET verification_code = @code,
+                verification_expires_at = NOW() + INTERVAL '15 minutes'
+            WHERE LOWER(email) = @email
+              AND is_verified = FALSE
+            RETURNING user_id;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("email", email.Trim().ToLowerInvariant());
+        cmd.Parameters.AddWithValue("code", code);
+
+        var updated = await cmd.ExecuteScalarAsync();
+        return updated is null ? null : code;
     }
 
     public async Task<UserDto?> LoginAsync(LoginRequest req)

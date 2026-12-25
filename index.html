@@ -546,6 +546,25 @@
               required
             />
           </div>
+          <div class="field" id="authVerifyField" hidden>
+            <label for="authCode">رمز التحقق (6 أرقام)</label>
+            <input
+              id="authCode"
+              type="text"
+              inputmode="numeric"
+              maxlength="6"
+              dir="ltr"
+              placeholder="123456"
+            />
+            <button
+              type="button"
+              class="btn"
+              id="authResendBtn"
+              style="margin-top: 6px"
+            >
+              إعادة إرسال الرمز
+            </button>
+          </div>
           <p class="error" id="authErr" role="alert" hidden></p>
           <button class="btn primary" type="submit" id="authSubmit">
             تسجيل الدخول
