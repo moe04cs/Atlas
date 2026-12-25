@@ -273,6 +273,19 @@ app.MapDelete("/api/mod/entries/{id:int}", async (int id, ClaimsPrincipal princi
     return ok ? Results.Ok(new { entryId = id, deleted = true }) : Results.NotFound();
 }).RequireAuthorization();
 
+app.MapPost("/api/mod/entries/{id:int}/examples", async (int id, AddExampleRequest req, ClaimsPrincipal principal, AtlasQueries atlas) =>
+{
+    var role = principal.FindFirstValue(ClaimTypes.Role);
+    if (role is not ("MODERATOR" or "ADMIN"))
+        return Results.Forbid();
+
+    if (string.IsNullOrWhiteSpace(req.DialectCode) || string.IsNullOrWhiteSpace(req.ExampleText))
+        return Results.BadRequest(new { error = "الدولة والمثال مطلوبان." });
+
+    var ok = await atlas.AddExampleAsync(id, req);
+    return ok ? Results.Ok(new { added = true }) : Results.NotFound();
+}).RequireAuthorization();
+
 // ============ ADMIN-ONLY USER MANAGEMENT ============
 app.MapGet("/api/admin/users", async (ClaimsPrincipal principal, AuthQueries auth) =>
 {

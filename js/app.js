@@ -459,17 +459,48 @@
   }
 
   document.addEventListener('click', ev => {
+const exFilterBtn = ev.target.closest('[data-ex-filter]');
+    if (exFilterBtn) {
+      const code = exFilterBtn.dataset.exFilter;
+      const group = exFilterBtn.closest('[data-ex-filter-group]');
+      const carousel = group && group.parentElement.querySelector('[data-ex-carousel]');
+      if (!carousel) return;
+
+      group.querySelectorAll('[data-ex-filter]').forEach(b =>
+        b.setAttribute('aria-pressed', b === exFilterBtn)
+      );
+
+      const allSlides = [...carousel.querySelectorAll('[data-ex-slide]')];
+      const matched = code === 'ALL'
+        ? allSlides
+        : allSlides.filter(s => s.dataset.exCountry === code);
+
+      allSlides.forEach(s => { s.hidden = true; });
+      if (matched.length) matched[0].hidden = false;
+
+      carousel.dataset.exCountry = code;
+      carousel.dataset.exIdx = '0';
+      const counter = carousel.querySelector('.ex-counter');
+      if (counter) counter.textContent = matched.length ? `1 / ${matched.length}` : '0 / 0';
+      return;
+    }
+
     const exBtn = ev.target.closest('[data-ex-prev], [data-ex-next]');
     if (exBtn) {
       const box = exBtn.closest('[data-ex-carousel]');
       if (!box) return;
-      const slides = box.querySelectorAll('[data-ex-slide]');
+      const activeCountry = box.dataset.exCountry || 'ALL';
+      const allSlides = [...box.querySelectorAll('[data-ex-slide]')];
+      const slides = activeCountry === 'ALL'
+        ? allSlides
+        : allSlides.filter(s => s.dataset.exCountry === activeCountry);
       if (slides.length < 2) return;
       const cur = Number(box.dataset.exIdx || 0);
       const step = exBtn.hasAttribute('data-ex-next') ? 1 : -1;
       const next = (cur + step + slides.length) % slides.length;
       box.dataset.exIdx = String(next);
-      slides.forEach((el, i) => { el.hidden = i !== next; });
+      allSlides.forEach(el => { el.hidden = true; });
+      slides[next].hidden = false;
       const counter = box.querySelector('.ex-counter');
       if (counter) counter.textContent = `${next + 1} / ${slides.length}`;
       return;

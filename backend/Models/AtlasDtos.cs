@@ -71,6 +71,11 @@ public record LeaderboardEntryDto(
     string Role,
     int Points
 );
+public record AddExampleRequest(
+    string DialectCode,
+    string ExampleText,
+    string? MsaTranslation
+);
 
 public record VoteRequest(int Vote);
 public record ReportRequest(string Reason);

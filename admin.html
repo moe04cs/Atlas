@@ -340,6 +340,37 @@
           حفظ التعديلات
         </button>
       </form>
+      <div
+        class="dlg-body"
+        style="border-top: 1px solid var(--line); padding-top: 14px"
+      >
+        <h3 style="font-size: 15px; margin-bottom: 10px">
+          إضافة مثال جديد (بدون استبدال الأمثلة الحالية)
+        </h3>
+        <form id="addExampleForm" novalidate>
+          <div class="field">
+            <label for="newExCountry">الدولة / اللهجة</label>
+            <select id="newExCountry" required></select>
+          </div>
+          <div class="field">
+            <label for="newExText">الجملة بالعامية</label>
+            <textarea
+              id="newExText"
+              rows="2"
+              placeholder="اكتب المثال الجديد..."
+              required
+            ></textarea>
+          </div>
+          <div class="field">
+            <label for="newExMsa">الترجمة بالفصحى (اختياري)</label>
+            <textarea id="newExMsa" rows="2"></textarea>
+          </div>
+          <p class="error" id="newExErr" role="alert" hidden></p>
+          <button class="btn primary" type="submit" id="newExSubmit">
+            + إضافة المثال
+          </button>
+        </form>
+      </div>
     </dialog>
 
     <div class="toast" id="toast" role="status" hidden></div>

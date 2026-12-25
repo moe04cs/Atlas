@@ -125,7 +125,7 @@ public class AtlasQueries
 
     sql.AppendLine("""
             GROUP BY e.entry_id, s.sense_id, e.headword, e.normalized_text, s.definition_ar, s.gloss_en, e.tone, s.status, e.created_by
-            ORDER BY sim_score DESC, e.entry_id ASC
+            ORDER BY sim_score DESC, e.entry_id DESC
             LIMIT @limit;
             """);
 
@@ -265,7 +265,11 @@ public class AtlasQueries
           FROM senses
           WHERE entry_id = @entryId
             AND (
-                regexp_replace(lower(trim(regexp_replace(COALESCE(definition_ar, ''), '[ً-ٰٟـ]', '', 'g'))), '\s+', ' ', 'g') = @normDef
+                translate(
+                    regexp_replace(lower(trim(regexp_replace(COALESCE(definition_ar, ''), '[ً-ٰٟـ]', '', 'g'))), '\s+', ' ', 'g'),
+                    'أإآىة',
+                    'ااايه'
+                ) = @normDef
                 OR (
                     @normEn <> ''
                     AND lower(trim(COALESCE(gloss_en, ''))) = @normEn
@@ -851,5 +855,85 @@ public class AtlasQueries
       await tx.RollbackAsync();
       throw;
     }
+  }
+  public async Task<bool> AddExampleAsync(int entryId, AddExampleRequest req)
+  {
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+    await using var tx = await conn.BeginTransactionAsync();
+
+    // 1. Get the entry's primary sense
+    const string getSenseSql = """
+        SELECT sense_id FROM senses
+        WHERE entry_id = @entryId
+        ORDER BY sense_number ASC, sense_id ASC
+        LIMIT 1;
+        """;
+    int? senseId;
+    await using (var cmd = new NpgsqlCommand(getSenseSql, conn, tx))
+    {
+      cmd.Parameters.AddWithValue("entryId", entryId);
+      var res = await cmd.ExecuteScalarAsync();
+      senseId = res is int i ? i : (int?)null;
+    }
+    if (senseId is null) return false;
+
+    // 2. Resolve dialect_id from code (e.g. "JO", "LB", "EG")
+    const string getDialectSql = """
+        SELECT dialect_id FROM dialects
+        WHERE UPPER(code) = UPPER(@code)
+        LIMIT 1;
+        """;
+    int? dialectId;
+    await using (var cmd = new NpgsqlCommand(getDialectSql, conn, tx))
+    {
+      cmd.Parameters.AddWithValue("code", req.DialectCode.Trim());
+      var res = await cmd.ExecuteScalarAsync();
+      dialectId = res is int i ? i : (int?)null;
+    }
+    if (dialectId is null) return false;
+
+    // 3. Ensure sense_dialects link exists and get its ID
+    const string findSdSql = """
+        SELECT sense_dialect_id FROM sense_dialects
+        WHERE sense_id = @senseId AND dialect_id = @dialectId
+        LIMIT 1;
+        """;
+    int? senseDialectId;
+    await using (var cmd = new NpgsqlCommand(findSdSql, conn, tx))
+    {
+      cmd.Parameters.AddWithValue("senseId", senseId.Value);
+      cmd.Parameters.AddWithValue("dialectId", dialectId.Value);
+      var res = await cmd.ExecuteScalarAsync();
+      senseDialectId = res is int i ? i : (int?)null;
+    }
+
+    if (senseDialectId is null)
+    {
+      const string insertSdSql = """
+            INSERT INTO sense_dialects (sense_id, dialect_id, status)
+            VALUES (@senseId, @dialectId, 'APPROVED')
+            RETURNING sense_dialect_id;
+            """;
+      await using var cmd = new NpgsqlCommand(insertSdSql, conn, tx);
+      cmd.Parameters.AddWithValue("senseId", senseId.Value);
+      cmd.Parameters.AddWithValue("dialectId", dialectId.Value);
+      senseDialectId = (int)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    // 4. Insert the new example row (never overwrites existing ones)
+    const string insertExSql = """
+        INSERT INTO examples (sense_dialect_id, example_text, msa_translation, status)
+        VALUES (@sdId, @exText, @msa, 'APPROVED');
+        """;
+    await using (var cmd = new NpgsqlCommand(insertExSql, conn, tx))
+    {
+      cmd.Parameters.AddWithValue("sdId", senseDialectId.Value);
+      cmd.Parameters.AddWithValue("exText", req.ExampleText.Trim());
+      cmd.Parameters.AddWithValue("msa", string.IsNullOrWhiteSpace(req.MsaTranslation) ? DBNull.Value : req.MsaTranslation.Trim());
+      await cmd.ExecuteNonQueryAsync();
+    }
+
+    await tx.CommitAsync();
+    return true;
   }
 }

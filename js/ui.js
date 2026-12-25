@@ -146,8 +146,19 @@ window.AtlasUI = (function () {
       countryName(a.country).localeCompare(countryName(b.country), 'ar')
     );
 
+const exCountries = [...new Set(sortedExamples.map(x => x.country).filter(Boolean))];
+    const exFilterHtml = exCountries.length > 1
+      ? `<div class="ex-filter-row" data-ex-filter-group>
+          <button type="button" class="opt" data-ex-filter="ALL" aria-pressed="true">الكل (${sortedExamples.length})</button>
+          ${exCountries.map(code => {
+            const cnt = sortedExamples.filter(x => x.country === code).length;
+            return `<button type="button" class="opt" data-ex-filter="${code}" aria-pressed="false">${D.esc(countryName(code))} (${cnt})</button>`;
+          }).join('')}
+        </div>`
+      : '';
+
     const examplesHtml = sortedExamples.length
-      ? `<div class="ex-carousel" data-ex-carousel data-ex-idx="0">
+      ? `${exFilterHtml}<div class="ex-carousel" data-ex-carousel data-ex-idx="0" data-ex-country="ALL">
           ${sortedExamples.length > 1 ? `
             <div class="ex-nav">
               <button type="button" class="btn square ex-btn" data-ex-prev aria-label="المثال السابق">›</button>
@@ -155,7 +166,7 @@ window.AtlasUI = (function () {
               <button type="button" class="btn square ex-btn" data-ex-next aria-label="المثال التالي">‹</button>
             </div>
           ` : ''}
-          ${sortedExamples.map((x, idx) => `<div class="ex" data-ex-slide="${idx}"${idx === 0 ? '' : ' hidden'}>
+          ${sortedExamples.map((x, idx) => `<div class="ex" data-ex-slide="${idx}" data-ex-country="${D.esc(x.country || '')}"${idx === 0 ? '' : ' hidden'}>
             <div class="d"><span class="k">العامية (${countryName(x.country)})</span><p>${D.hl(x.dialect || '', q)}</p></div>
             <div><span class="k">الفصحى</span><p>${D.hl(x.msa_translation || '', q)}</p></div>
             ${x.en ? `<div class="en" lang="en"><span class="k">الإنجليزية</span><p>${D.hl(x.en, q)}</p></div>` : ''}

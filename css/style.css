@@ -2275,3 +2275,18 @@ dialog.small {
   font-size: 1.1em;
   color: var(--amber);
 }
+a.btn {
+  text-decoration: none;
+  color: var(--fg);
+  font-weight: 600;
+}
+a.btn:hover {
+  border-color: var(--amber);
+  background: var(--raised);
+}
+.ex-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}

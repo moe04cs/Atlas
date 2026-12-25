@@ -87,7 +87,7 @@
   });
 
   /* ============ 1. PENDING QUEUE ============ */
-function renderPending() {
+  function renderPending() {
     const list = $('adminModList');
     if (!list) return;
     const q = ($('pendingSearch') ? $('pendingSearch').value : '').trim().toLowerCase();
@@ -104,12 +104,9 @@ function renderPending() {
     });
 
     list.innerHTML = '';
-    $('adminModEmpty').hidden = filtered.length > 0;
-
-    const pendingCache = new Map();
+    if ($('adminModEmpty')) $('adminModEmpty').hidden = filtered.length > 0;
 
     filtered.forEach(item => {
-      pendingCache.set(String(item.entryId), item);
       const row = document.createElement('div');
       row.className = 'mod-item mod-item-col pending-card';
       row.innerHTML = `
@@ -175,18 +172,20 @@ function renderPending() {
 
     list.querySelectorAll('[data-pending-edit]').forEach(btn =>
       btn.addEventListener('click', () => {
-        const item = pendingCache.get(btn.dataset.pendingEdit);
+        const id = Number(btn.dataset.pendingEdit);
+        const item = allPending.find(x => Number(x.entryId) === id);
         if (item) openEditModal(item);
+        else toast('تعذّر العثور على بيانات الكلمة');
       })
     );
   }
 
-async function loadPending() {
+  async function loadPending() {
     try {
       const res = await A.authFetch('/mod/pending');
       if (!res.ok) return;
       allPending = await res.json();
-      $('statPending').textContent = allPending.length;
+      if ($('statPending')) $('statPending').textContent = allPending.length;
       renderPending();
     } catch (e) {
       console.warn('Failed to load pending queue', e);
@@ -198,6 +197,27 @@ async function loadPending() {
 
   /* ============ 2. MANAGE / EDIT / DELETE ENTRIES ============ */
 function openEditModal(item) {
+    if (!$('editEntryDialog')) {
+      toast('تعذّر فتح نافذة التعديل');
+      return;
+    }
+
+    let firstExample = item.exampleText || '';
+    let firstMsa = item.msaTranslation || '';
+    if (item.examplesJson) {
+      try {
+        const parsed = typeof item.examplesJson === 'string'
+          ? JSON.parse(item.examplesJson)
+          : item.examplesJson;
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].exampleText) {
+          firstExample = parsed[0].exampleText;
+          firstMsa = parsed[0].msaTranslation || '';
+        }
+      } catch (e) {
+        console.warn('Could not parse examplesJson in edit modal', e);
+      }
+    }
+
     $('editEntryId').value = item.entryId;
     if ($('editSubmittedBy')) {
       $('editSubmittedBy').value = item.submittedByUsername || 'مستخدم';
@@ -206,11 +226,19 @@ function openEditModal(item) {
     $('editTone').value = item.tone || 'محايد';
     $('editDefAr').value = item.definitionAr || '';
     $('editGlossEn').value = item.glossEn || '';
-    $('editExample').value = item.exampleText || '';
-    $('editMsa').value = item.msaTranslation || '';
+    $('editExample').value = firstExample;
+    $('editMsa').value = firstMsa;
     $('editErr').hidden = true;
     initEditCountryPicker(item.dialectCodes || (item.dialectCode ? [item.dialectCode] : []));
     $('editEntryDialog').showModal();
+
+    if ($('newExCountry')) {
+      $('newExCountry').innerHTML = Object.entries(COUNTRY_MAP)
+        .map(([c, [n]]) => `<option value="${c}">${n}</option>`)
+        .join('');
+    }
+    if ($('addExampleForm')) $('addExampleForm').reset();
+    if ($('newExErr')) $('newExErr').hidden = true;
   }
 
   async function searchEntries(query) {
@@ -285,6 +313,9 @@ function openEditModal(item) {
     }
   }
 
+  if ($('entrySearchBtn')) {
+    $('entrySearchBtn').addEventListener('click', () => searchEntries($('entrySearch').value));
+  }
   if ($('entryStatusFilter')) {
     $('entryStatusFilter').addEventListener('change', () => {
       searchEntries($('entrySearch') ? $('entrySearch').value : '');
@@ -332,6 +363,7 @@ function openEditModal(item) {
         }
         $('editEntryDialog').close();
         toast('تم تحديث الكلمة بنجاح');
+        loadPending();
         searchEntries($('entrySearch') ? $('entrySearch').value : '');
       } catch (e) {
         $('editErr').textContent = 'حدث خطأ أثناء الاتصال بالخادم.';
@@ -341,6 +373,42 @@ function openEditModal(item) {
       }
     });
   }
+  if ($('addExampleForm')) {
+  $('addExampleForm').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const id = $('editEntryId').value;
+    const dialectCode = $('newExCountry').value;
+    const exampleText = $('newExText').value.trim();
+    const msaTranslation = $('newExMsa').value.trim();
+    if (!exampleText) {
+      $('newExErr').textContent = 'يرجى كتابة الجملة بالعامية.';
+      $('newExErr').hidden = false;
+      return;
+    }
+    $('newExErr').hidden = true;
+    $('newExSubmit').disabled = true;
+    try {
+      const res = await A.authFetch(`/mod/entries/${id}/examples`, {
+        method: 'POST',
+        body: JSON.stringify({ dialectCode, exampleText, msaTranslation: msaTranslation || null })
+      });
+      if (!res.ok) {
+        $('newExErr').textContent = 'تعذّر إضافة المثال.';
+        $('newExErr').hidden = false;
+        return;
+      }
+      $('addExampleForm').reset();
+      toast('تمت إضافة المثال الجديد بنجاح');
+      loadPending();
+      searchEntries($('entrySearch') ? $('entrySearch').value : '');
+    } catch {
+      $('newExErr').textContent = 'حدث خطأ أثناء الاتصال بالخادم.';
+      $('newExErr').hidden = false;
+    } finally {
+      $('newExSubmit').disabled = false;
+    }
+  });
+}
 
   /* ============ 3. REPORTS & SUGGESTIONS ============ */
   async function loadReports() {
