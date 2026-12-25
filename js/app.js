@@ -1315,15 +1315,41 @@ const exFilterBtn = ev.target.closest('[data-ex-filter]');
     }
   }
 
-  function openWordCompareModal(id) {
+function openWordCompareModal(id) {
     const e = D.ENTRIES.find(x => x.id === id);
     if (!e || !$('wordCompareDialog') || !$('wcBody')) return;
     const sense = (e.senses && e.senses[senseIndex(e)]) || e.senses[0] || {};
     const msaMeaning = (sense.gloss_ar && sense.gloss_ar !== '—') ? sense.gloss_ar : e.entry_text;
+    const targetAr = D.norm(sense.gloss_ar && sense.gloss_ar !== '—' ? sense.gloss_ar : '');
+    const targetEn = (sense.gloss_en || '').trim().toLowerCase();
 
     $('wcTitle').textContent = `كيف يُقال «${msaMeaning}» في باقي الدول؟`;
 
-    const eq = Object.entries(e.equiv || {});
+    // 1. Start with any static equiv values
+    const byRegion = new Map(Object.entries(e.equiv || {}));
+
+    // 2. Dynamically find other entries in D.ENTRIES sharing the same meaning
+    if (targetAr || targetEn) {
+      for (const other of D.ENTRIES) {
+        if (other.id === e.id) continue;
+        const matched = (other.senses || []).some(s => {
+          const sAr = D.norm(s.gloss_ar && s.gloss_ar !== '—' ? s.gloss_ar : '');
+          const sEn = (s.gloss_en || '').trim().toLowerCase();
+          return (targetAr && sAr && sAr === targetAr) || (targetEn && sEn && sEn === targetEn);
+        });
+        if (!matched) continue;
+
+        for (const r of D.entryRegions(other)) {
+          if (!byRegion.has(r)) {
+            byRegion.set(r, other.entry_text);
+          } else if (!byRegion.get(r).split(' / ').includes(other.entry_text)) {
+            byRegion.set(r, `${byRegion.get(r)} / ${other.entry_text}`);
+          }
+        }
+      }
+    }
+
+    const eq = [...byRegion.entries()];
     $('wcBody').innerHTML = `
       ${eq.length ? `
         <div style="display:grid;gap:8px;margin-bottom:14px">
