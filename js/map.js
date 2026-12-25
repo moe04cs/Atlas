@@ -263,7 +263,7 @@ window.AtlasMap = (function () {
     }
     const words = wordsIn(codes);
     const tip = $('tip');
-    tip.innerHTML = `<b>${title}</b>${sub ? `<span>${sub}</span>` : ''}<span>${words.length ? D.entryCount(words.length) + ': ' + words.slice(0, 6).join('، ') : 'لا مداخل بعد'}</span>`;
+    tip.innerHTML = `<b>${D.esc(title)}</b>${sub ? `<span>${D.esc(sub)}</span>` : ''}<span>${words.length ? D.entryCount(words.length) + ': ' + words.slice(0, 6).map(D.esc).join('، ') : 'لا مداخل بعد'}</span>`;
     tip.hidden = false;
   }
 

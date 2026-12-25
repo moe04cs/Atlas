@@ -14,10 +14,16 @@ builder.Services.AddSingleton<DbConnectionFactory>();
 builder.Services.AddScoped<AtlasQueries>();
 builder.Services.AddScoped<AuthQueries>();
 
-// 2. Configure JWT Authentication (reads Render's JWT_SECRET, falls back to appsettings.json)
-var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET")
-    ?? builder.Configuration["Jwt:Secret"]
-    ?? throw new InvalidOperationException("JWT_SECRET is not configured.");
+// 2. Configure JWT Authentication (refuse to start in Production without JWT_SECRET env var)
+var envJwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET");
+var jwtSecret = !string.IsNullOrWhiteSpace(envJwtSecret)
+    ? envJwtSecret
+    : (builder.Environment.IsDevelopment()
+        ? builder.Configuration["Jwt:Secret"]
+        : null);
+
+if (string.IsNullOrWhiteSpace(jwtSecret))
+    throw new InvalidOperationException("JWT_SECRET environment variable must be configured outside Development.");
 
 var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret));
 
@@ -67,6 +73,49 @@ string CreateToken(UserDto user)
         signingCredentials: creds
     );
     return new JwtSecurityTokenHandler().WriteToken(token);
+}
+
+async Task<IResult> CallGeminiJsonAsync(string prompt, IConfiguration cfg, string fallbackJson = "{}")
+{
+    var apiKey = (cfg["GEMINI_API_KEY"] ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY"))?.Trim();
+    if (string.IsNullOrWhiteSpace(apiKey))
+        return Results.Problem("GEMINI_API_KEY is not configured.", statusCode: 500);
+
+    var model = (cfg["GEMINI_MODEL"] ?? Environment.GetEnvironmentVariable("GEMINI_MODEL"))?.Trim();
+    if (string.IsNullOrWhiteSpace(model))
+        model = "gemini-3.5-flash-lite";
+
+    using var http = new HttpClient();
+    http.DefaultRequestHeaders.Add("x-goog-api-key", apiKey);
+
+    var url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent";
+    var body = new
+    {
+        contents = new[] { new { parts = new[] { new { text = prompt } } } },
+        generationConfig = new { responseMimeType = "application/json" }
+    };
+
+    var res = await http.PostAsJsonAsync(url, body);
+    if (!res.IsSuccessStatusCode)
+    {
+        var errBody = await res.Content.ReadAsStringAsync();
+        Console.WriteLine($"[Gemini Error {(int)res.StatusCode}]: {errBody}");
+        return Results.Json(
+            new { error = "Gemini API error", upstreamStatus = (int)res.StatusCode, details = errBody },
+            statusCode: 502
+        );
+    }
+
+    var json = await res.Content.ReadFromJsonAsync<JsonElement>();
+    if (!json.TryGetProperty("candidates", out var candidates) || candidates.GetArrayLength() == 0)
+        return Results.Content(fallbackJson, "application/json");
+
+    var text = candidates[0]
+        .GetProperty("content")
+        .GetProperty("parts")[0]
+        .GetProperty("text").GetString();
+
+    return Results.Content(text ?? fallbackJson, "application/json");
 }
 
 // 4. Auth Routes
@@ -125,8 +174,17 @@ app.MapPut("/api/auth/theme", async (ThemePrefRequest req, ClaimsPrincipal princ
 app.MapGet("/api/dialects", async (AtlasQueries db) =>
     Results.Ok(await db.GetDialectsAsync()));
 
-app.MapGet("/api/entries", async (string? q, string? dialect, string? tone, string? status, int? limit, AtlasQueries db) =>
-    Results.Ok(await db.SearchEntriesAsync(q, dialect, tone, status, limit)));
+app.MapGet("/api/entries", async (string? q, string? dialect, string? tone, string? status, int? limit, ClaimsPrincipal principal, AtlasQueries db) =>
+{
+    var requestedStatus = string.IsNullOrWhiteSpace(status) ? "APPROVED" : status.Trim().ToUpperInvariant();
+    if (requestedStatus != "APPROVED")
+    {
+        var role = principal.FindFirstValue(ClaimTypes.Role);
+        if (role is not ("MODERATOR" or "ADMIN"))
+            requestedStatus = "APPROVED";
+    }
+    return Results.Ok(await db.SearchEntriesAsync(q, dialect, tone, requestedStatus, limit));
+});
 
 // Protected: only logged-in users can submit new entries
 app.MapPost("/api/entries", async (CreateEntryRequest req, ClaimsPrincipal principal, AtlasQueries db) =>
@@ -177,6 +235,7 @@ app.MapPost("/api/mod/entries/{id:int}/reject", async (int id, ClaimsPrincipal p
     await db.UpdateEntryStatusAsync(id, "REJECTED");
     return Results.Ok(new { entryId = id, status = "REJECTED" });
 }).RequireAuthorization();
+
 app.MapPut("/api/mod/entries/{id:int}", async (int id, UpdateEntryRequest req, ClaimsPrincipal principal, AtlasQueries db) =>
 {
     var role = principal.FindFirstValue(ClaimTypes.Role);
@@ -189,6 +248,7 @@ app.MapPut("/api/mod/entries/{id:int}", async (int id, UpdateEntryRequest req, C
     var ok = await db.UpdateEntryAsync(id, req);
     return ok ? Results.Ok(new { entryId = id, updated = true }) : Results.NotFound();
 }).RequireAuthorization();
+
 app.MapDelete("/api/mod/entries/{id:int}", async (int id, ClaimsPrincipal principal, AtlasQueries db) =>
 {
     var role = principal.FindFirstValue(ClaimTypes.Role);
@@ -227,7 +287,6 @@ app.MapPut("/api/admin/users/{id:int}/ban", async (int id, BanUpdateRequest req,
     if (principal.FindFirstValue(ClaimTypes.Role) != "ADMIN")
         return Results.Forbid();
 
-    // Prevent admin from accidentally banning themselves
     var currentId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
     if (int.TryParse(currentId, out var adminId) && adminId == id)
         return Results.BadRequest(new { error = "لا يمكنك حظر حسابك الخاص." });
@@ -235,6 +294,7 @@ app.MapPut("/api/admin/users/{id:int}/ban", async (int id, BanUpdateRequest req,
     var ok = await auth.SetUserBannedAsync(id, req.IsBanned);
     return ok ? Results.Ok(new { userId = id, isBanned = req.IsBanned }) : Results.NotFound();
 }).RequireAuthorization();
+
 // ============ VOTES & REPORTS ============
 app.MapPost("/api/entries/{id:int}/vote", async (int id, VoteRequest req, ClaimsPrincipal principal, AtlasQueries db) =>
 {
@@ -284,56 +344,27 @@ app.MapPut("/api/mod/reports/{reportId:int}", async (int reportId, string status
     var ok = await db.UpdateReportStatusAsync(reportId, next);
     return ok ? Results.Ok(new { reportId, status = next }) : Results.NotFound();
 }).RequireAuthorization();
-// POST /api/ai/autofill  -> fills New Word form from just the word
+
+// ============ AI ENDPOINTS (ALL LOGGED-IN USERS) ============
 app.MapPost("/api/ai/autofill", async (AiWordRequest req, IConfiguration cfg) =>
 {
-    var apiKey = cfg["GEMINI_API_KEY"] ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY");
-    if (string.IsNullOrWhiteSpace(apiKey))
-        return Results.Problem("GEMINI_API_KEY is not configured.", statusCode: 500);
-
     var prompt = $$"""
         You are an expert Arabic dialects lexicographer.
         For the Arabic slang word "{{req.Word}}", return ONLY valid JSON with:
         {
           "gloss_ar": "Arabic MSA meaning",
           "gloss_en": "Short English meaning",
-          "countries": ["JO","EG","SA"], // 2-letter ISO codes where it is used (JO,PS,LB,SY,EG,SA,KW,BH,QA,AE,OM,MA,DZ,TN,LY,IQ)
+          "countries": ["JO","EG","SA"],
           "tone": "محايد" or "ودّي" or "مدح ومجاملة" or "ساخر أو انتقادي",
           "example": "A natural sentence in that dialect using the word",
           "msa": "Modern Standard Arabic translation of the example"
         }
         """;
+    return await CallGeminiJsonAsync(prompt, cfg, "{}");
+}).RequireAuthorization();
 
-    using var http = new HttpClient();
-    var url = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={apiKey}";
-    var body = new
-    {
-        contents = new[] { new { parts = new[] { new { text = prompt } } } },
-        generationConfig = new { responseMimeType = "application/json" }
-    };
-
-    var res = await http.PostAsJsonAsync(url, body);
-    if (!res.IsSuccessStatusCode)
-    {
-        var errBody = await res.Content.ReadAsStringAsync();
-        return Results.Content(errBody, "application/json", statusCode: (int)res.StatusCode);
-    }
-
-    var json = await res.Content.ReadFromJsonAsync<JsonElement>();
-    var text = json.GetProperty("candidates")[0]
-                   .GetProperty("content")
-                   .GetProperty("parts")[0]
-                   .GetProperty("text").GetString();
-
-    return Results.Content(text ?? "{}", "application/json");
-});
-// POST /api/ai/review  -> AI recommendation for pending words & reports
 app.MapPost("/api/ai/review", async (AiReviewRequest req, IConfiguration cfg) =>
 {
-    var apiKey = cfg["GEMINI_API_KEY"] ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY");
-    if (string.IsNullOrWhiteSpace(apiKey))
-        return Results.Problem("GEMINI_API_KEY is not configured.", statusCode: 500);
-
     var prompt = $$"""
         You are a strict Arabic dialects dictionary moderator.
         Review this submission or report:
@@ -348,37 +379,11 @@ app.MapPost("/api/ai/review", async (AiReviewRequest req, IConfiguration cfg) =>
           "reason": "One concise sentence in Arabic explaining why."
         }
         """;
-
-    using var http = new HttpClient();
-    var url = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={apiKey}";
-    var body = new
-    {
-        contents = new[] { new { parts = new[] { new { text = prompt } } } },
-        generationConfig = new { responseMimeType = "application/json" }
-    };
-
-    var res = await http.PostAsJsonAsync(url, body);
-    if (!res.IsSuccessStatusCode)
-    {
-        var errBody = await res.Content.ReadAsStringAsync();
-        return Results.Content(errBody, "application/json", statusCode: (int)res.StatusCode);
-    }
-
-    var json = await res.Content.ReadFromJsonAsync<JsonElement>();
-    var text = json.GetProperty("candidates")[0]
-                   .GetProperty("content")
-                   .GetProperty("parts")[0]
-                   .GetProperty("text").GetString();
-
-    return Results.Content(text ?? "{}", "application/json");
+    return await CallGeminiJsonAsync(prompt, cfg, "{}");
 }).RequireAuthorization();
-// POST /api/ai/compare -> compares how a word/MSA meaning is said across Arab countries
+
 app.MapPost("/api/ai/compare", async (AiCompareRequest req, IConfiguration cfg) =>
 {
-    var apiKey = cfg["GEMINI_API_KEY"] ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY");
-    if (string.IsNullOrWhiteSpace(apiKey))
-        return Results.Problem("GEMINI_API_KEY is not configured.", statusCode: 500);
-
     var prompt = $$"""
         You are an expert Arabic dialects lexicographer.
         The user wants to know how the meaning "{{req.MeaningAr ?? req.Word}}" (original slang word: "{{req.Word}}") is said across different Arab countries/regions.
@@ -391,28 +396,7 @@ app.MapPost("/api/ai/compare", async (AiCompareRequest req, IConfiguration cfg) 
           { "country": "المغرب العربي (المغرب/الجزائر/تونس)", "word": "...", "example": "short dialect sentence" }
         ]
         """;
+    return await CallGeminiJsonAsync(prompt, cfg, "[]");
+}).RequireAuthorization();
 
-    using var http = new HttpClient();
-    var url = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={apiKey}";
-    var body = new
-    {
-        contents = new[] { new { parts = new[] { new { text = prompt } } } },
-        generationConfig = new { responseMimeType = "application/json" }
-    };
-
-    var res = await http.PostAsJsonAsync(url, body);
-    if (!res.IsSuccessStatusCode)
-    {
-        var errBody = await res.Content.ReadAsStringAsync();
-        return Results.Content(errBody, "application/json", statusCode: (int)res.StatusCode);
-    }
-
-    var json = await res.Content.ReadFromJsonAsync<JsonElement>();
-    var text = json.GetProperty("candidates")[0]
-                   .GetProperty("content")
-                   .GetProperty("parts")[0]
-                   .GetProperty("text").GetString();
-
-    return Results.Content(text ?? "[]", "application/json");
-});
 app.Run();

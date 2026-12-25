@@ -13,8 +13,6 @@
   const U = window.AtlasUI;
   const $ = id => document.getElementById(id);
 
-  const AI_API_BASE = (D && D.API_BASE_URL) || 'https://arabic-atlas.onrender.com/api';
-
   /* ============ STATE ============ */
   const state = {
     q: '',
@@ -623,13 +621,17 @@
 
     const wcAiBtn = ev.target.closest('#wcAiFill');
     if (wcAiBtn) {
+      if (!A.isLoggedIn()) {
+        openAuthModal('login');
+        toast('يرجى تسجيل الدخول لاستخدام الذكاء الاصطناعي');
+        return;
+      }
       const resBox = $('wcAiResults');
       wcAiBtn.disabled = true;
       wcAiBtn.textContent = 'جاري التوليد...';
       try {
-        const res = await fetch(`${AI_API_BASE}/ai/compare`, {
+        const res = await A.authFetch('/ai/compare', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             word: wcAiBtn.dataset.word,
             meaningAr: wcAiBtn.dataset.meaning
@@ -1077,6 +1079,11 @@
 
   /* ============ AI HELPERS ============ */
   async function runAiAutoFill(word) {
+    if (!A.isLoggedIn()) {
+      openAuthModal('login');
+      toast('يرجى تسجيل الدخول لاستخدام الذكاء الاصطناعي');
+      return;
+    }
     const clean = (word || '').trim();
     if (!clean) {
       if ($('nwErr')) {
@@ -1090,9 +1097,8 @@
     if ($('nwErr')) $('nwErr').hidden = true;
 
     try {
-      const res = await fetch(`${AI_API_BASE}/ai/autofill`, {
+      const res = await A.authFetch('/ai/autofill', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ word: clean })
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
