@@ -403,11 +403,11 @@ app.MapPost("/api/ai/compare", async (AiCompareRequest req, IConfiguration cfg) 
         The user wants to know how the meaning "{{req.MeaningAr ?? req.Word}}" (original slang word: "{{req.Word}}") is said across different Arab countries/regions.
         Return ONLY valid JSON as an array of objects:
         [
-          { "country": "مصر", "countryCode": "EG", "word": "...", "example": "short dialect sentence", "msa": "MSA translation of the example" },
-          { "country": "بلاد الشام", "countryCode": "JO", "word": "...", "example": "short dialect sentence", "msa": "MSA translation of the example" },
-          { "country": "الخليج", "countryCode": "SA", "word": "...", "example": "short dialect sentence", "msa": "MSA translation of the example" },
-          { "country": "العراق", "countryCode": "IQ", "word": "...", "example": "short dialect sentence", "msa": "MSA translation of the example" },
-          { "country": "المغرب العربي", "countryCode": "MA", "word": "...", "example": "short dialect sentence", "msa": "MSA translation of the example" }
+          { "country": "مصر", "countryCode": "EG", "word": "...", "meaning_ar": "المعنى بالعربية الفصحى", "meaning_en": "short English meaning", "example": "short dialect sentence", "msa": "MSA translation of the example" },
+          { "country": "بلاد الشام", "countryCode": "JO", "word": "...", "meaning_ar": "المعنى بالعربية الفصحى", "meaning_en": "short English meaning", "example": "short dialect sentence", "msa": "MSA translation of the example" },
+          { "country": "الخليج", "countryCode": "SA", "word": "...", "meaning_ar": "المعنى بالعربية الفصحى", "meaning_en": "short English meaning", "example": "short dialect sentence", "msa": "MSA translation of the example" },
+          { "country": "العراق", "countryCode": "IQ", "word": "...", "meaning_ar": "المعنى بالعربية الفصحى", "meaning_en": "short English meaning", "example": "short dialect sentence", "msa": "MSA translation of the example" },
+          { "country": "المغرب العربي", "countryCode": "MA", "word": "...", "meaning_ar": "المعنى بالعربية الفصحى", "meaning_en": "short English meaning", "example": "short dialect sentence", "msa": "MSA translation of the example" }
         ]
         """;
     return await CallGeminiJsonAsync(prompt, cfg, "[]");

@@ -606,7 +606,7 @@
     }
   });
 
-document.addEventListener('click', async ev => {
+  document.addEventListener('click', async ev => {
     const emptyAiBtn = ev.target.closest('#pEmptyAiBtn');
     if (emptyAiBtn) {
       const word = $('pq') ? $('pq').value.trim() : '';
@@ -639,25 +639,35 @@ document.addEventListener('click', async ev => {
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const rows = await res.json();
-        const meaningAr = wcAiBtn.dataset.meaning || wcAiBtn.dataset.word || '';
-        resBox.innerHTML = (Array.isArray(rows) ? rows : []).map(r => `
-          <div style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        const fallbackMeaning = wcAiBtn.dataset.meaning || wcAiBtn.dataset.word || '';
+        resBox.innerHTML = (Array.isArray(rows) ? rows : []).map(r => {
+          const meaningAr = isArabicText(r.meaning_ar)
+            ? r.meaning_ar.trim()
+            : (isArabicText(fallbackMeaning) ? fallbackMeaning.trim() : '');
+          const meaningEn = (r.meaning_en || (!isArabicText(fallbackMeaning) ? fallbackMeaning : '')).trim();
+          const exText = (r.example || '').trim();
+          const msaText = (r.msa || '').trim();
+
+          return `
+          <div class="compare-ai-row">
+            <div class="compare-ai-head">
               <span class="badge">${D.esc(r.country || '')}</span>
-              <strong style="font-size:1.1em;color:var(--amber)">${D.esc(r.word || '')}</strong>
-              <button type="button" class="btn" style="min-height:32px;padding:4px 10px;font-size:13px"
+              <strong class="compare-ai-word">${D.esc(r.word || '')}</strong>
+              <button type="button" class="btn btn-compact"
                 data-submit-ai-word
                 data-word="${D.esc(r.word || '')}"
                 data-code="${D.esc(r.countryCode || 'JO')}"
-                data-meaning="${D.esc(meaningAr)}"
-                data-example="${D.esc(r.example || '')}"
-                data-msa="${D.esc(r.msa || meaningAr)}">
+                data-meaning-ar="${D.esc(meaningAr)}"
+                data-meaning-en="${D.esc(meaningEn)}"
+                data-example="${D.esc(exText)}"
+                data-msa="${D.esc(msaText)}">
                 + أضف للمراجعة
               </button>
             </div>
-            ${r.example ? `<p class="hint" style="margin-top:4px">«${D.esc(r.example)}»</p>` : ''}
+            ${exText ? `<p class="hint">«${D.esc(exText)}»</p>` : ''}
           </div>
-        `).join('');
+        `;
+        }).join('');
       } catch (err) {
         console.error('AI compare error:', err);
         resBox.innerHTML = '<p class="error">تعذّر التوليد بالذكاء الاصطناعي. تأكد من إعداد GEMINI_API_KEY على الخادم.</p>';
@@ -688,10 +698,10 @@ document.addEventListener('click', async ev => {
           countries: [code],
           city: null,
           tone: 'محايد',
-          gloss_ar: subAiBtn.dataset.meaning || word,
-          gloss_en: '',
-          example: subAiBtn.dataset.example || word,
-          msa: subAiBtn.dataset.msa || subAiBtn.dataset.meaning || word,
+          gloss_ar: (subAiBtn.dataset.meaningAr || '').trim() || word,
+          gloss_en: (subAiBtn.dataset.meaningEn || '').trim(),
+          example: (subAiBtn.dataset.example || '').trim() || word,
+          msa: (subAiBtn.dataset.msa || '').trim() || (subAiBtn.dataset.meaningAr || '').trim() || word,
           createdBy: 'ai_compare'
         });
         subAiBtn.textContent = 'تم الإرسال ✓';
@@ -798,7 +808,7 @@ document.addEventListener('click', async ev => {
   }
 
   if ($('sType')) $('sType').addEventListener('change', syncSugType);
-if ($('sugForm')) {
+  if ($('sugForm')) {
     $('sugForm').addEventListener('submit', async ev => {
       ev.preventDefault();
       const type = $('sType').value;
@@ -1004,6 +1014,74 @@ if ($('sugForm')) {
     paintTheme();
   }
 
+  let modItems = [];
+  let modVisibleCount = 1;
+
+  function renderModQueue() {
+    const list = $('modList');
+    if (!list) return;
+    list.innerHTML = '';
+    if ($('modEmpty')) $('modEmpty').hidden = modItems.length > 0;
+
+    const slice = modItems.slice(0, modVisibleCount);
+    slice.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'mod-item mod-item-col';
+      row.innerHTML = `
+        <div class="mod-item-body">
+          <div class="mod-item-head">
+            <strong class="mod-word">${D.esc(item.headword)}</strong>
+            <div class="badge-group">
+              ${item.createdBy === 'ai_compare' ? '<span class="badge plain">مقترح بالذكاء الاصطناعي</span>' : ''}
+              <span class="badge plain">${D.esc(item.tone || 'محايد')}</span>
+            </div>
+          </div>
+          ${item.definitionAr ? `<div><b>المعنى:</b> ${D.esc(item.definitionAr)}</div>` : ''}
+          ${item.glossEn ? `<div class="hint ltr" lang="en">${D.esc(item.glossEn)}</div>` : ''}
+          ${(item.dialectNameAr || item.dialectCode) ? `<div class="hint"><b>اللهجة:</b> ${D.esc(item.dialectNameAr || item.dialectCode)}${item.city ? ` — ${D.esc(item.city)}` : ''}</div>` : ''}
+          ${item.exampleText ? `<div class="hint"><b>مثال:</b> «${D.esc(item.exampleText)}»</div>` : ''}
+          ${item.msaTranslation ? `<div class="hint"><b>الفصحى:</b> ${D.esc(item.msaTranslation)}</div>` : ''}
+          <div class="hint">أُرسل بواسطة: ${D.esc(item.submittedByUsername || 'مستخدم')}</div>
+        </div>
+        <div class="mod-actions">
+          <button type="button" class="btn primary" data-mod-approve="${item.entryId}">قبول</button>
+          <button type="button" class="btn" data-mod-reject="${item.entryId}">رفض</button>
+        </div>
+      `;
+      list.appendChild(row);
+    });
+
+    if (modItems.length > modVisibleCount) {
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'mod-load-more';
+      moreBtn.textContent = `عرض كلمة أخرى (+${modItems.length - modVisibleCount})`;
+      moreBtn.addEventListener('click', () => {
+        modVisibleCount += 1;
+        renderModQueue();
+      });
+      list.appendChild(moreBtn);
+    }
+
+    list.querySelectorAll('[data-mod-approve]').forEach(btn =>
+      btn.addEventListener('click', async () => {
+        const r = await A.authFetch(`/mod/entries/${btn.dataset.modApprove}/approve`, { method: 'POST' });
+        if (!r.ok) return toast('تعذّر قبول الكلمة');
+        toast('تم قبول الكلمة');
+        loadModQueue();
+        D.loadFromApi().then(ok => { if (ok) render(); });
+      })
+    );
+    list.querySelectorAll('[data-mod-reject]').forEach(btn =>
+      btn.addEventListener('click', async () => {
+        const r = await A.authFetch(`/mod/entries/${btn.dataset.modReject}/reject`, { method: 'POST' });
+        if (!r.ok) return toast('تعذّر رفض الكلمة');
+        toast('تم رفض الكلمة');
+        loadModQueue();
+      })
+    );
+  }
+
   async function loadModQueue() {
     const u = A.getUser();
     const isMod = u && (u.role === 'MODERATOR' || u.role === 'ADMIN');
@@ -1013,55 +1091,9 @@ if ($('sugForm')) {
     try {
       const res = await A.authFetch('/mod/pending');
       if (!res.ok) return;
-      const items = await res.json();
-      const list = $('modList');
-      list.innerHTML = '';
-      if ($('modEmpty')) $('modEmpty').hidden = items.length > 0;
-
-      items.forEach(item => {
-        const row = document.createElement('div');
-        row.className = 'mod-item';
-        row.innerHTML = `
-          <div style="display:grid;gap:4px;text-align:start;width:100%">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-              <strong style="font-size:1.05em">${D.esc(item.headword)}</strong>
-              <div style="display:flex;gap:6px;flex-wrap:wrap">
-                ${item.createdBy === 'ai_compare' ? '<span class="badge plain">مقترح بالذكاء الاصطناعي</span>' : ''}
-                <span class="badge plain">${D.esc(item.tone || 'محايد')}</span>
-              </div>
-            </div>
-            ${item.definitionAr ? `<div><b>المعنى:</b> ${D.esc(item.definitionAr)}</div>` : ''}
-            ${item.glossEn ? `<div class="hint ltr" lang="en">${D.esc(item.glossEn)}</div>` : ''}
-            ${(item.dialectNameAr || item.dialectCode) ? `<div class="hint"><b>اللهجة:</b> ${D.esc(item.dialectNameAr || item.dialectCode)}${item.city ? ` — ${D.esc(item.city)}` : ''}</div>` : ''}
-            ${item.exampleText ? `<div class="hint"><b>مثال:</b> «${D.esc(item.exampleText)}»</div>` : ''}
-            ${item.msaTranslation ? `<div class="hint"><b>الفصحى:</b> ${D.esc(item.msaTranslation)}</div>` : ''}
-            <div class="hint">أُرسل بواسطة: ${D.esc(item.submittedByUsername || 'مستخدم')}</div>
-          </div>
-          <div class="mod-actions" style="margin-top:8px">
-            <button type="button" class="btn primary" data-mod-approve="${item.entryId}">قبول</button>
-            <button type="button" class="btn" data-mod-reject="${item.entryId}">رفض</button>
-          </div>
-        `;
-        list.appendChild(row);
-      });
-
-      list.querySelectorAll('[data-mod-approve]').forEach(btn =>
-        btn.addEventListener('click', async () => {
-          const r = await A.authFetch(`/mod/entries/${btn.dataset.modApprove}/approve`, { method: 'POST' });
-          if (!r.ok) return toast('تعذّر قبول الكلمة');
-          toast('تم قبول الكلمة');
-          loadModQueue();
-          D.loadFromApi().then(ok => { if (ok) render(); });
-        })
-      );
-      list.querySelectorAll('[data-mod-reject]').forEach(btn =>
-        btn.addEventListener('click', async () => {
-          const r = await A.authFetch(`/mod/entries/${btn.dataset.modReject}/reject`, { method: 'POST' });
-          if (!r.ok) return toast('تعذّر رفض الكلمة');
-          toast('تم رفض الكلمة');
-          loadModQueue();
-        })
-      );
+      modItems = await res.json();
+      modVisibleCount = 1;
+      renderModQueue();
     } catch (e) {
       console.warn('Could not load moderation queue.', e);
     }
@@ -1129,12 +1161,10 @@ if ($('sugForm')) {
     }
   }
 
-function openDrawer() {
+  function openDrawer() {
     if ($('profileDrawer')) $('profileDrawer').hidden = false;
     if ($('drawerBackdrop')) $('drawerBackdrop').hidden = false;
     paintAuth();
-    loadMySubmissions();
-    loadLeaderboard();
     loadModQueue();
   }
 
@@ -1147,6 +1177,18 @@ function openDrawer() {
   if ($('openProfile')) $('openProfile').addEventListener('click', openDrawer);
   if ($('closeDrawer')) $('closeDrawer').addEventListener('click', closeDrawer);
   if ($('drawerBackdrop')) $('drawerBackdrop').addEventListener('click', closeDrawer);
+  if ($('openMySubmissions')) {
+    $('openMySubmissions').addEventListener('click', () => {
+      if ($('mySubmissionsDialog')) $('mySubmissionsDialog').showModal();
+      loadMySubmissions();
+    });
+  }
+  if ($('openLeaderboard')) {
+    $('openLeaderboard').addEventListener('click', () => {
+      if ($('leaderboardDialog')) $('leaderboardDialog').showModal();
+      loadLeaderboard();
+    });
+  }
   if ($('logoutBtn')) {
     $('logoutBtn').addEventListener('click', () => {
       A.logout();

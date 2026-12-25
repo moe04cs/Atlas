@@ -1966,3 +1966,312 @@ dialog.small {
   min-width: 34px;
   text-align: center;
 }
+/* ============ 10. DRAWER NAV, MODALS & ADMIN DASHBOARD ============ */
+.drawer-nav {
+  display: grid;
+  gap: 8px;
+}
+.drawer-nav-btn {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 11px 14px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+  font-weight: 600;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.drawer-nav-btn:hover {
+  border-color: var(--amber);
+  background: var(--raised);
+}
+.drawer-nav-btn .chev {
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.drawer-admin-link {
+  width: 100%;
+  justify-content: center;
+  margin-bottom: 10px;
+  text-decoration: none;
+}
+
+.stack-list {
+  display: grid;
+  gap: 8px;
+}
+
+.mod-item-col {
+  flex-direction: column;
+  align-items: stretch;
+}
+.mod-item-body {
+  display: grid;
+  gap: 4px;
+  text-align: start;
+  width: 100%;
+}
+.mod-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mod-word {
+  font-size: 1.08em;
+}
+.badge-group {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mod-actions {
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.mod-load-more {
+  justify-self: center;
+  background: none;
+  border: 0;
+  padding: 4px 10px;
+  color: var(--teal);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.mod-load-more:hover {
+  color: var(--amber);
+}
+.ai-review-result {
+  margin-top: 6px;
+}
+.pre-line {
+  white-space: pre-line;
+}
+
+/* Country multi-picker rows */
+.picker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.picker-row select {
+  flex: 0 0 180px;
+}
+.picker-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+.pill-rm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Admin dashboard layout */
+.dash-main {
+  padding-block: 24px 48px;
+}
+.dash-bar {
+  grid-template-columns: auto 1fr auto;
+}
+.dash-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.dash-stat-val {
+  display: block;
+  font-size: 28px;
+  font-family: var(--f-display);
+}
+.dash-stat-val.amber {
+  color: var(--amber);
+}
+.dash-stat-val.danger {
+  color: var(--danger);
+}
+.dash-stat-val.teal {
+  color: var(--teal);
+}
+.dash-tabs {
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.dash-sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.dash-sec-head h2 {
+  font-size: 18px;
+}
+.dash-search-group {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1;
+  max-width: 480px;
+}
+.dash-input,
+.dash-select {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 12px;
+}
+.dash-input {
+  flex: 1;
+  min-width: 160px;
+}
+.dash-table-wrap {
+  overflow-x: auto;
+}
+.dash-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.dash-table th {
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  color: var(--muted);
+  padding: 10px 8px;
+}
+.dash-table tbody tr {
+  border-bottom: 1px solid var(--line);
+}
+.dash-table td {
+  padding: 10px 8px;
+}
+.btn-compact {
+  min-height: 34px;
+  padding: 4px 10px;
+}
+.btn-danger-text,
+.text-danger {
+  color: var(--danger);
+}
+/* ============ 11. PENDING REVIEW CARDS & READ-ONLY FIELD ============ */
+.pending-card {
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  transition: border-color 0.15s;
+}
+.pending-card:hover {
+  border-color: rgba(233, 172, 79, 0.5);
+}
+.pending-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.pending-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pending-word {
+  font: 800 22px/1.4 var(--f-display);
+  color: var(--amber);
+}
+.pending-grid {
+  display: grid;
+  gap: 8px;
+}
+.pending-row {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 8px;
+  align-items: baseline;
+}
+.pending-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.pending-example {
+  margin-top: 2px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--amber-soft);
+  border-inline-start: 3px solid var(--amber);
+  display: grid;
+  gap: 4px;
+}
+.pending-example p {
+  font-size: 15.5px;
+  font-weight: 500;
+  color: var(--fg);
+}
+.pending-msa {
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.pending-card-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.pending-card-foot .mod-actions {
+  margin-top: 0;
+}
+.pending-submitter {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.pending-submitter strong {
+  color: var(--fg);
+}
+.field-readonly {
+  background: var(--raised) !important;
+  color: var(--muted) !important;
+  cursor: not-allowed;
+  opacity: 0.9;
+}
+.compare-ai-row {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.compare-ai-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.compare-ai-word {
+  font-size: 1.1em;
+  color: var(--amber);
+}

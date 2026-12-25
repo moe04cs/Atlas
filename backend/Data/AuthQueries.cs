@@ -159,7 +159,7 @@ public class AuthQueries
         const string sql = """
             SELECT user_id, username, role, points
             FROM users
-            WHERE is_banned = FALSE
+            WHERE is_banned = FALSE AND points > 0
             ORDER BY points DESC, user_id ASC
             LIMIT @limit;
             """;

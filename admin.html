@@ -131,9 +131,24 @@
 
         <!-- Pending Entries Tab -->
         <section id="tabPending" class="profile-card">
-          <h2 style="font-size: 18px; margin-bottom: 12px">
-            الكلمات قيد المراجعة
-          </h2>
+          <div class="dash-sec-head">
+            <h2>الكلمات قيد المراجعة</h2>
+            <div class="dash-search-group">
+              <input
+                id="pendingSearch"
+                class="dash-input"
+                type="search"
+                placeholder="ابحث بالكلمة أو المعنى..."
+              />
+              <input
+                id="pendingUserFilter"
+                class="dash-input"
+                type="search"
+                placeholder="اسم المرسِل..."
+                aria-label="تصفية حسب اسم المرسِل"
+              />
+            </div>
+          </div>
           <div id="adminModList" class="mod-list"></div>
           <p class="hint" id="adminModEmpty" hidden>
             لا توجد كلمات قيد المراجعة حالياً.
@@ -250,6 +265,16 @@
       </div>
       <form class="dlg-body" id="editEntryForm" novalidate>
         <input type="hidden" id="editEntryId" />
+        <div class="field">
+          <label for="editSubmittedBy">أُرسل بواسطة</label>
+          <input
+            id="editSubmittedBy"
+            type="text"
+            readonly
+            disabled
+            class="field-readonly"
+          />
+        </div>
         <div class="field">
           <label for="editHeadword">الكلمة بالعامية</label>
           <input id="editHeadword" type="text" required />

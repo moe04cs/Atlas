@@ -647,14 +647,19 @@
             </p>
           </div>
           <div class="drawer-foot">
-            <div class="drawer-section">
-              <h3>مساهماتي</h3>
-              <div id="mySubmissionsList" style="display: grid; gap: 8px"></div>
-            </div>
-
-            <div class="drawer-section">
-              <h3>لوحة المتصدرين</h3>
-              <div id="leaderboardList" style="display: grid; gap: 8px"></div>
+            <div class="drawer-section drawer-nav">
+              <button
+                type="button"
+                class="drawer-nav-btn"
+                id="openMySubmissions"
+              >
+                <span>مساهماتي</span>
+                <span class="chev" aria-hidden="true">‹</span>
+              </button>
+              <button type="button" class="drawer-nav-btn" id="openLeaderboard">
+                <span>لوحة المتصدرين</span>
+                <span class="chev" aria-hidden="true">‹</span>
+              </button>
             </div>
             <button type="button" class="btn" id="logoutBtn">
               تسجيل الخروج
@@ -662,7 +667,30 @@
           </div>
         </div>
       </aside>
+      <!-- ============ MY SUBMISSIONS MODAL ============ -->
+      <dialog
+        id="mySubmissionsDialog"
+        class="small"
+        aria-labelledby="mySubsTitle"
+      >
+        <div class="dlg-head">
+          <h2 id="mySubsTitle">مساهماتي</h2>
+          <button class="btn" type="button" data-close>إغلاق</button>
+        </div>
+        <div class="dlg-body">
+          <div id="mySubmissionsList" class="stack-list"></div>
+        </div>
+      </dialog>
 
+      <dialog id="leaderboardDialog" class="small" aria-labelledby="lbTitle">
+        <div class="dlg-head">
+          <h2 id="lbTitle">لوحة المتصدرين</h2>
+          <button class="btn" type="button" data-close>إغلاق</button>
+        </div>
+        <div class="dlg-body">
+          <div id="leaderboardList" class="stack-list"></div>
+        </div>
+      </dialog>
       <div class="toast" id="toast" role="status" hidden></div>
     </div>
 

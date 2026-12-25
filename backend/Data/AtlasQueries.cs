@@ -243,6 +243,20 @@ public class AtlasQueries
       entryCmd.Parameters.AddWithValue("@submittedBy", submittedBy.HasValue ? submittedBy.Value : DBNull.Value);
       int entryId = Convert.ToInt32(await entryCmd.ExecuteScalarAsync());
 
+      if (submittedBy.HasValue)
+      {
+        const string setSubmitterSql = """
+            UPDATE entries
+            SET submitted_by = @submittedBy
+            WHERE entry_id = @entryId
+              AND submitted_by IS NULL;
+            """;
+        await using var subCmd = new NpgsqlCommand(setSubmitterSql, conn, tx);
+        subCmd.Parameters.AddWithValue("@submittedBy", submittedBy.Value);
+        subCmd.Parameters.AddWithValue("@entryId", entryId);
+        await subCmd.ExecuteNonQueryAsync();
+      }
+
       string normalizedDef = NormalizeArabic(req.DefinitionAr);
       string normalizedGlossEn = (req.GlossEn ?? string.Empty).Trim().ToLowerInvariant();
 
