@@ -2303,3 +2303,13 @@ a.btn:hover {
 #pList #pEmptyAiBtn:hover {
   filter: brightness(1.06);
 }
+.wod {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.wod strong {
+  margin-inline: 0;
+}
