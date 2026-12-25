@@ -314,7 +314,10 @@ app.MapPost("/api/ai/autofill", async (AiWordRequest req, IConfiguration cfg) =>
 
     var res = await http.PostAsJsonAsync(url, body);
     if (!res.IsSuccessStatusCode)
-        return Results.StatusCode((int)res.StatusCode);
+    {
+        var errBody = await res.Content.ReadAsStringAsync();
+        return Results.Content(errBody, "application/json", statusCode: (int)res.StatusCode);
+    }
 
     var json = await res.Content.ReadFromJsonAsync<JsonElement>();
     var text = json.GetProperty("candidates")[0]
@@ -356,7 +359,10 @@ app.MapPost("/api/ai/review", async (AiReviewRequest req, IConfiguration cfg) =>
 
     var res = await http.PostAsJsonAsync(url, body);
     if (!res.IsSuccessStatusCode)
-        return Results.StatusCode((int)res.StatusCode);
+    {
+        var errBody = await res.Content.ReadAsStringAsync();
+        return Results.Content(errBody, "application/json", statusCode: (int)res.StatusCode);
+    }
 
     var json = await res.Content.ReadFromJsonAsync<JsonElement>();
     var text = json.GetProperty("candidates")[0]
@@ -396,7 +402,10 @@ app.MapPost("/api/ai/compare", async (AiCompareRequest req, IConfiguration cfg) 
 
     var res = await http.PostAsJsonAsync(url, body);
     if (!res.IsSuccessStatusCode)
-        return Results.StatusCode((int)res.StatusCode);
+    {
+        var errBody = await res.Content.ReadAsStringAsync();
+        return Results.Content(errBody, "application/json", statusCode: (int)res.StatusCode);
+    }
 
     var json = await res.Content.ReadFromJsonAsync<JsonElement>();
     var text = json.GetProperty("candidates")[0]
