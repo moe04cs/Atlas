@@ -181,8 +181,13 @@
       .map(x => x.e);
     pSel = 0;
     $('pList').innerHTML = pHits.length
-      ? pHits.map((e, i) => `<li><button type="button" data-i="${i}"><strong>${D.hl(e.entry_text, q)}</strong><span>${D.hl((e.senses[0] && e.senses[0].gloss_ar) || '—', q)}<br>${D.entryRegions(e).map(r => D.REGIONS[r]).join('، ')}</span></button></li>`).join('')
-      : `<li class="hint">لا نتائج. جرّب «عافية» أو <span class="ltr">now</span>.</li>`;
+      ? pHits.map((e, i) => `...`).join('')
+      : `<li class="hint" style="display:grid;gap:8px;padding:12px">
+          <span>لا نتائج لـ «${D.esc($('pq').value.trim())}».</span>
+          <button type="button" class="btn primary" data-ai-suggest="${D.esc($('pq').value.trim())}">
+            أضفها سريعاً بالذكاء الاصطناعي
+          </button>
+        </li>`;
     previewPalette(0);
   }
 
@@ -281,6 +286,17 @@ function previewPalette(i) {
       if (b) choosePalette(+b.dataset.i);
       else if (ev.target === $('palette')) $('palette').close();
     });
+    if ($('pAiAdd')) {
+      $('pAiAdd').addEventListener('click', () => {
+        const word = $('pq') ? $('pq').value.trim() : '';
+        $('palette').close();
+        openNewWordModal();
+        if (word && $('nwWord')) {
+          $('nwWord').value = word;
+          runAiAutoFill(word);
+        }
+      });
+    }
   }
 
   /* ============ MODALS (NEW WORD + EDIT) ============ */
@@ -495,6 +511,12 @@ function previewPalette(i) {
       return;
     }
 
+const cmpWordBtn = ev.target.closest('[data-compare-word]');
+    if (cmpWordBtn) {
+      openWordCompareModal(cmpWordBtn.dataset.compareWord);
+      return;
+    }
+
 const reportBtn = ev.target.closest('[data-report]');
     if (reportBtn) {
       if (!A.isLoggedIn()) {
@@ -572,8 +594,34 @@ const reportBtn = ev.target.closest('[data-report]');
       state.limit += 100;
       render();
     }
+    
   });
+function openWordCompareModal(id) {
+    const e = D.ENTRIES.find(x => x.id === id);
+    if (!e || !$('wordCompareDialog') || !$('wcBody')) return;
+    $('wcTitle').textContent = `كيف تُقال «${e.entry_text}» في باقي الدول؟`;
 
+    const eq = Object.entries(e.equiv || {});
+    if (eq.length) {
+      $('wcBody').innerHTML = `
+        <div style="display:grid;gap:8px">
+          ${eq.map(([region, word]) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px">
+              <span class="badge">${D.REGIONS[region] || D.esc(region)}</span>
+              <strong style="font-size:1.1em">${D.esc(word)}</strong>
+            </div>
+          `).join('')}
+        </div>`;
+    } else {
+      $('wcBody').innerHTML = `
+        <p class="hint">لا توجد مقابلات مسجّلة لهذه الكلمة في قاعدة البيانات بعد.</p>
+        <button type="button" class="btn primary" id="wcAiFill" data-word="${D.esc(e.entry_text)}" style="margin-top:8px">
+          توليد المقابلات بالذكاء الاصطناعي
+        </button>
+        <div id="wcAiResults" style="margin-top:12px"></div>`;
+    }
+    $('wordCompareDialog').showModal();
+  }
   // Hero clicks
   if ($('hero')) {
     $('hero').addEventListener('click', ev => {
@@ -988,7 +1036,48 @@ if ($('sugForm')) {
       }
     });
   }
+async function runAiAutoFill(word) {
+    const clean = (word || '').trim();
+    if (!clean) {
+      $('nwErr').textContent = 'اكتب الكلمة أولاً قبل استخدام الذكاء الاصطناعي.';
+      $('nwErr').hidden = false;
+      return;
+    }
+    const btn = $('nwAiFill');
+    if (btn) { btn.disabled = true; btn.textContent = 'جاري التوليد...'; }
+    $('nwErr').hidden = true;
 
+    try {
+      const res = await fetch(`${D.API_BASE_URL}/ai/autofill`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ word: clean })
+      });
+      if (!res.ok) throw new Error('AI failed');
+      const data = await res.json();
+
+      if (data.gloss_ar) $('nwGlossAr').value = data.gloss_ar;
+      if (data.gloss_en && $('nwGlossEn')) $('nwGlossEn').value = data.gloss_en;
+      if (data.example) $('nwExample').value = data.example;
+      if (data.msa) $('nwMsa').value = data.msa;
+      if (data.tone && D.TONES.includes(data.tone)) $('nwTone').value = data.tone;
+      if (Array.isArray(data.countries)) {
+        nwSelectedCountries = data.countries.filter(c => D.COUNTRIES[c]);
+        renderNwCountryPills();
+      }
+      if ($('nwAiHint')) $('nwAiHint').hidden = false;
+      toast('تمت تعبئة الحقول — راجعها ثم اضغط إرسال للمراجعة');
+    } catch {
+      $('nwErr').textContent = 'تعذّر التوليد بالذكاء الاصطناعي، يمكنك التعبئة يدوياً.';
+      $('nwErr').hidden = false;
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'تعبئة بالذكاء الاصطناعي'; }
+    }
+  }
+
+  if ($('nwAiFill')) {
+    $('nwAiFill').addEventListener('click', () => runAiAutoFill($('nwWord').value));
+  }
   /* ============ STARTUP ============ */
   paintTheme();
   paintAuth();
@@ -1016,4 +1105,5 @@ if ($('sugForm')) {
       toast('تم تحميل البيانات الحية من الخادم');
     }
   });
+  
 })();

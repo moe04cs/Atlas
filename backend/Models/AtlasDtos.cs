@@ -1,6 +1,6 @@
 namespace ArabicSlangAtlas.Backend.Models;
 
-// 1. Returned by GET /api/dialects (matches 'dialects' table)
+// 1. Returned by GET /api/dialects
 public record DialectDto(
     int DialectId,
     int? ParentDialectId,
@@ -12,7 +12,7 @@ public record DialectDto(
     double? Lng
 );
 
-// 2. Returned by GET /api/entries (matches 'entries' + 'senses' + 'dialects' + 'examples')
+// 2. Returned by GET /api/entries
 public record EntryDto(
     int EntryId,
     int SenseId,
@@ -29,7 +29,7 @@ public record EntryDto(
     string? ExamplesJson = null
 );
 
-// 3. Sent by POST /api/entries (from your "Add Slang" modal)
+// 3. Sent by POST /api/entries
 public record CreateEntryRequest(
     string Headword,
     string DefinitionAr,
@@ -42,5 +42,18 @@ public record CreateEntryRequest(
     List<int>? DialectIds = null
 );
 
-public record VoteRequest(int Vote); // 1 = upvote, -1 = downvote, 0 = remove vote
+// 4. Sent by PUT /api/mod/entries/{id}
+public record UpdateEntryRequest(
+    string Headword,
+    string DefinitionAr,
+    string? GlossEn,
+    string? Tone,
+    string? ExampleText,
+    string? MsaTranslation,
+    List<string>? DialectCodes = null
+);
+
+public record VoteRequest(int Vote);
 public record ReportRequest(string Reason);
+public record AiWordRequest(string Word);
+public record AiReviewRequest(string Headword, string? DefinitionAr, string? ExampleText, string? Reason = null);

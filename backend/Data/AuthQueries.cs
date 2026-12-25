@@ -59,7 +59,7 @@ public class AuthQueries
 
         var email = req.Email.Trim().ToLowerInvariant();
         const string sql = """
-            SELECT user_id, username, email, password_hash, role, points, theme_pref
+            SELECT user_id, username, email, password_hash, role, points, theme_pref, is_banned
             FROM users
             WHERE LOWER(email) = @email;
             """;
@@ -69,6 +69,8 @@ public class AuthQueries
 
         await using var reader = await cmd.ExecuteReaderAsync();
         if (!await reader.ReadAsync()) return null;
+
+        if (reader.GetBoolean(7)) return null;
 
         var hash = reader.GetString(3);
         if (!BCrypt.Net.BCrypt.Verify(req.Password, hash)) return null;

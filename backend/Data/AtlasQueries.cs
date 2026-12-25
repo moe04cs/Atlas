@@ -258,6 +258,8 @@ public class AtlasQueries
         await exCmd.ExecuteNonQueryAsync();
       }
 
+      // Sync countries (sense_dialects) if the admin passed DialectCodes
+
       await tx.CommitAsync();
       return (entryId, senseId);
     }
@@ -394,6 +396,158 @@ public class AtlasQueries
     }
   }
 
+  public async Task<bool> UpdateEntryAsync(int entryId, UpdateEntryRequest req)
+  {
+    string headword = req.Headword.Trim();
+    string normalized = NormalizeArabic(headword);
+
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+    await using var tx = await conn.BeginTransactionAsync();
+
+    try
+    {
+      const string entrySql = """
+          UPDATE entries
+          SET headword = @headword,
+              normalized_text = @normalized,
+              tone = @tone
+          WHERE entry_id = @entryId;
+          """;
+      int updated;
+      await using (var cmd = new NpgsqlCommand(entrySql, conn, tx))
+      {
+        cmd.Parameters.AddWithValue("entryId", entryId);
+        cmd.Parameters.AddWithValue("headword", headword);
+        cmd.Parameters.AddWithValue("normalized", normalized);
+        cmd.Parameters.AddWithValue("tone", (object?)req.Tone?.Trim() ?? DBNull.Value);
+        updated = await cmd.ExecuteNonQueryAsync();
+      }
+
+      if (updated == 0)
+      {
+        await tx.RollbackAsync();
+        return false;
+      }
+
+      const string senseSql = """
+          UPDATE senses
+          SET definition_ar = @defAr,
+              gloss_en = @glossEn
+          WHERE sense_id = (
+              SELECT sense_id FROM senses
+              WHERE entry_id = @entryId
+              ORDER BY sense_number ASC, sense_id ASC
+              LIMIT 1
+          )
+          RETURNING sense_id;
+          """;
+      object? senseObj;
+      await using (var cmd = new NpgsqlCommand(senseSql, conn, tx))
+      {
+        cmd.Parameters.AddWithValue("entryId", entryId);
+        cmd.Parameters.AddWithValue("defAr", req.DefinitionAr.Trim());
+        cmd.Parameters.AddWithValue("glossEn", (object?)req.GlossEn?.Trim() ?? DBNull.Value);
+        senseObj = await cmd.ExecuteScalarAsync();
+      }
+
+      if (senseObj is int senseId && !string.IsNullOrWhiteSpace(req.ExampleText))
+      {
+        const string updateExSql = """
+            UPDATE examples
+            SET example_text = @exText,
+                msa_translation = @msa
+            WHERE example_id = (
+                SELECT ex.example_id
+                FROM examples ex
+                INNER JOIN sense_dialects sd ON sd.sense_dialect_id = ex.sense_dialect_id
+                WHERE sd.sense_id = @senseId
+                ORDER BY ex.example_id ASC
+                LIMIT 1
+            );
+            """;
+        int exUpdated;
+        await using (var cmd = new NpgsqlCommand(updateExSql, conn, tx))
+        {
+          cmd.Parameters.AddWithValue("senseId", senseId);
+          cmd.Parameters.AddWithValue("exText", req.ExampleText.Trim());
+          cmd.Parameters.AddWithValue("msa", (object?)req.MsaTranslation?.Trim() ?? DBNull.Value);
+          exUpdated = await cmd.ExecuteNonQueryAsync();
+        }
+
+        if (exUpdated == 0)
+        {
+          const string insertExSql = """
+              INSERT INTO examples (sense_dialect_id, example_text, msa_translation, status, created_by)
+              SELECT sense_dialect_id, @exText, @msa, status, 'moderator_edit'
+              FROM sense_dialects
+              WHERE sense_id = @senseId
+              ORDER BY is_primary DESC, sense_dialect_id ASC
+              LIMIT 1;
+              """;
+          await using var cmd = new NpgsqlCommand(insertExSql, conn, tx);
+          cmd.Parameters.AddWithValue("senseId", senseId);
+          cmd.Parameters.AddWithValue("exText", req.ExampleText.Trim());
+          cmd.Parameters.AddWithValue("msa", (object?)req.MsaTranslation?.Trim() ?? DBNull.Value);
+          await cmd.ExecuteNonQueryAsync();
+        }
+      }
+
+      if (senseObj is int targetSenseId && req.DialectCodes != null && req.DialectCodes.Count > 0)
+      {
+        var distinctCodes = req.DialectCodes
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c.Trim().ToUpperInvariant())
+            .Distinct()
+            .ToArray();
+
+        const string delSdSql = """
+            DELETE FROM sense_dialects sd
+            USING dialects d
+            WHERE sd.sense_id = @senseId
+              AND sd.dialect_id = d.dialect_id
+              AND NOT (UPPER(d.code) = ANY(@codes))
+              AND NOT EXISTS (
+                  SELECT 1 FROM examples ex WHERE ex.sense_dialect_id = sd.sense_dialect_id
+              );
+            """;
+        await using (var delCmd = new NpgsqlCommand(delSdSql, conn, tx))
+        {
+          delCmd.Parameters.AddWithValue("senseId", targetSenseId);
+          delCmd.Parameters.AddWithValue("codes", distinctCodes);
+          await delCmd.ExecuteNonQueryAsync();
+        }
+
+        const string insSdSql = """
+            INSERT INTO sense_dialects (sense_id, dialect_id, is_primary, status, created_by)
+            SELECT @senseId, d.dialect_id, @isPrimary, 'APPROVED', 'admin_edit'
+            FROM dialects d
+            WHERE UPPER(d.code) = UPPER(@code)
+              AND NOT EXISTS (
+                  SELECT 1 FROM sense_dialects sd
+                  WHERE sd.sense_id = @senseId AND sd.dialect_id = d.dialect_id
+              )
+            LIMIT 1;
+            """;
+
+        for (int i = 0; i < distinctCodes.Length; i++)
+        {
+          await using var insCmd = new NpgsqlCommand(insSdSql, conn, tx);
+          insCmd.Parameters.AddWithValue("senseId", targetSenseId);
+          insCmd.Parameters.AddWithValue("code", distinctCodes[i]);
+          insCmd.Parameters.AddWithValue("isPrimary", i == 0);
+          await insCmd.ExecuteNonQueryAsync();
+        }
+      }
+
+      await tx.CommitAsync();
+      return true;
+    }
+    catch
+    {
+      await tx.RollbackAsync();
+      throw;
+    }
+  }
   public async Task<(int Upvotes, int Downvotes, int MyVote)> VoteEntryAsync(int entryId, int userId, int vote)
   {
     await using var conn = await _dbFactory.CreateOpenConnectionAsync();

@@ -246,6 +246,14 @@
             aria-label="ابحث"
             placeholder="بالعامية أو الفصحى أو الإنجليزية"
           />
+          <button
+            type="button"
+            class="btn primary"
+            id="pAiAdd"
+            style="white-space: nowrap"
+          >
+            أضف بالذكاء الاصطناعي
+          </button>
           <button type="button" class="btn" data-close>إغلاق</button>
         </div>
         <div class="p-body">
@@ -282,7 +290,21 @@
         <form class="dlg-body" id="newWordForm" novalidate>
           <div class="field">
             <label for="nwWord">الكلمة بالعامية</label>
-            <input id="nwWord" type="text" placeholder="مثال: طفران" required />
+            <div style="display: flex; gap: 8px">
+              <input
+                id="nwWord"
+                type="text"
+                placeholder="مثال: شلونك"
+                required
+                style="flex: 1"
+              />
+              <button type="button" class="btn" id="nwAiFill">
+                تعبئة بالذكاء الاصطناعي
+              </button>
+            </div>
+            <p class="hint" id="nwAiHint" hidden>
+              تمت تعبئة الحقول بالذكاء الاصطناعي — راجعها قبل الإرسال.
+            </p>
           </div>
           <div class="field">
             <label for="nwCountry"
@@ -467,6 +489,14 @@
             إرسال البلاغ
           </button>
         </form>
+      </dialog>
+      <!-- ============ COMPARE WORD ACROSS COUNTRIES MODAL ============ -->
+      <dialog id="wordCompareDialog" class="small" aria-labelledby="wcTitle">
+        <div class="dlg-head">
+          <h2 id="wcTitle">مقابلات الكلمة في الدول العربية</h2>
+          <button class="btn" type="button" data-close>إغلاق</button>
+        </div>
+        <div class="dlg-body" id="wcBody"></div>
       </dialog>
 
       <dialog id="authDialog" class="small" aria-labelledby="authTitle">

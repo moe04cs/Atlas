@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
 using ArabicSlangAtlas.Backend.Data;
 using ArabicSlangAtlas.Backend.Models;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -176,6 +177,18 @@ app.MapPost("/api/mod/entries/{id:int}/reject", async (int id, ClaimsPrincipal p
     await db.UpdateEntryStatusAsync(id, "REJECTED");
     return Results.Ok(new { entryId = id, status = "REJECTED" });
 }).RequireAuthorization();
+app.MapPut("/api/mod/entries/{id:int}", async (int id, UpdateEntryRequest req, ClaimsPrincipal principal, AtlasQueries db) =>
+{
+    var role = principal.FindFirstValue(ClaimTypes.Role);
+    if (role is not ("MODERATOR" or "ADMIN"))
+        return Results.Forbid();
+
+    if (string.IsNullOrWhiteSpace(req.Headword) || string.IsNullOrWhiteSpace(req.DefinitionAr))
+        return Results.BadRequest(new { error = "Headword and DefinitionAr are required." });
+
+    var ok = await db.UpdateEntryAsync(id, req);
+    return ok ? Results.Ok(new { entryId = id, updated = true }) : Results.NotFound();
+}).RequireAuthorization();
 app.MapDelete("/api/mod/entries/{id:int}", async (int id, ClaimsPrincipal principal, AtlasQueries db) =>
 {
     var role = principal.FindFirstValue(ClaimTypes.Role);
@@ -270,5 +283,87 @@ app.MapPut("/api/mod/reports/{reportId:int}", async (int reportId, string status
 
     var ok = await db.UpdateReportStatusAsync(reportId, next);
     return ok ? Results.Ok(new { reportId, status = next }) : Results.NotFound();
+}).RequireAuthorization();
+// POST /api/ai/autofill  -> fills New Word form from just the word
+app.MapPost("/api/ai/autofill", async (AiWordRequest req, IConfiguration cfg) =>
+{
+    var apiKey = cfg["GEMINI_API_KEY"] ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+    if (string.IsNullOrWhiteSpace(apiKey))
+        return Results.Problem("GEMINI_API_KEY is not configured.", statusCode: 500);
+
+    var prompt = $$"""
+        You are an expert Arabic dialects lexicographer.
+        For the Arabic slang word "{{req.Word}}", return ONLY valid JSON with:
+        {
+          "gloss_ar": "Arabic MSA meaning",
+          "gloss_en": "Short English meaning",
+          "countries": ["JO","EG","SA"], // 2-letter ISO codes where it is used (JO,PS,LB,SY,EG,SA,KW,BH,QA,AE,OM,MA,DZ,TN,LY,IQ)
+          "tone": "محايد" or "ودّي" or "مدح ومجاملة" or "ساخر أو انتقادي",
+          "example": "A natural sentence in that dialect using the word",
+          "msa": "Modern Standard Arabic translation of the example"
+        }
+        """;
+
+    using var http = new HttpClient();
+    var url = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={apiKey}";
+    var body = new
+    {
+        contents = new[] { new { parts = new[] { new { text = prompt } } } },
+        generationConfig = new { responseMimeType = "application/json" }
+    };
+
+    var res = await http.PostAsJsonAsync(url, body);
+    if (!res.IsSuccessStatusCode)
+        return Results.StatusCode((int)res.StatusCode);
+
+    var json = await res.Content.ReadFromJsonAsync<JsonElement>();
+    var text = json.GetProperty("candidates")[0]
+                   .GetProperty("content")
+                   .GetProperty("parts")[0]
+                   .GetProperty("text").GetString();
+
+    return Results.Content(text ?? "{}", "application/json");
+});
+// POST /api/ai/review  -> AI recommendation for pending words & reports
+app.MapPost("/api/ai/review", async (AiReviewRequest req, IConfiguration cfg) =>
+{
+    var apiKey = cfg["GEMINI_API_KEY"] ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+    if (string.IsNullOrWhiteSpace(apiKey))
+        return Results.Problem("GEMINI_API_KEY is not configured.", statusCode: 500);
+
+    var prompt = $$"""
+        You are a strict Arabic dialects dictionary moderator.
+        Review this submission or report:
+        Word: {{req.Headword}}
+        Meaning: {{req.DefinitionAr ?? "N/A"}}
+        Example: {{req.ExampleText ?? "N/A"}}
+        Report/Suggestion note: {{req.Reason ?? "N/A"}}
+
+        Return ONLY valid JSON:
+        {
+          "recommendation": "APPROVE" or "REJECT",
+          "reason": "One concise sentence in Arabic explaining why."
+        }
+        """;
+
+    using var http = new HttpClient();
+    var url = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={apiKey}";
+    var body = new
+    {
+        contents = new[] { new { parts = new[] { new { text = prompt } } } },
+        generationConfig = new { responseMimeType = "application/json" }
+    };
+
+    var res = await http.PostAsJsonAsync(url, body);
+    if (!res.IsSuccessStatusCode)
+        return Results.StatusCode((int)res.StatusCode);
+
+    var json = await res.Content.ReadFromJsonAsync<JsonElement>();
+    var text = json.GetProperty("candidates")[0]
+                   .GetProperty("content")
+                   .GetProperty("parts")[0]
+                   .GetProperty("text").GetString();
+
+    return Results.Content(text ?? "{}", "application/json");
 }).RequireAuthorization();
 app.Run();

@@ -243,6 +243,10 @@ window.AtlasUI = (function () {
               </button>
             </div>
             <button type="button" class="btn" data-suggest="${e.id}">اقترح تعديلاً أو أضف مثالاً</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn" data-compare-word="${e.id}">قارن في الدول</button>
+              <button type="button" class="btn" data-suggest="${e.id}">اقترح تعديلاً أو أضف مثالاً</button>
+            </div>
           </div>
         </div>` : ''}
       </article>`;

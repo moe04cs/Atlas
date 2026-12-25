@@ -406,6 +406,86 @@
       loadUsers(u.userId);
     }
   }
+const COUNTRY_MAP = window.AtlasData ? window.AtlasData.COUNTRIES : {
+    JO: ['الأردن'], PS: ['فلسطين'], LB: ['لبنان'], SY: ['سوريا'],
+    EG: ['مصر'], SA: ['السعودية'], KW: ['الكويت'], BH: ['البحرين'],
+    QA: ['قطر'], AE: ['الإمارات'], OM: ['عُمان'], MA: ['المغرب'],
+    DZ: ['الجزائر'], TN: ['تونس'], LY: ['ليبيا'], IQ: ['العراق']
+  };
 
+  let editSelectedCountries = [];
+
+  function renderEditCountryPills() {
+    const box = document.getElementById('editCountryPills');
+    if (!box) return;
+    box.innerHTML = editSelectedCountries.map(code => {
+      const name = COUNTRY_MAP[code] ? COUNTRY_MAP[code][0] : code;
+      return `<button type="button" class="opt" data-rm-edit-country="${code}" title="إزالة ${name}" style="display:inline-flex;align-items:center;gap:6px">
+        <span>${name}</span><span aria-hidden="true">×</span>
+      </button>`;
+    }).join('');
+  }
+
+  function initEditCountryPicker(initialCodes = []) {
+    editSelectedCountries = [...new Set(initialCodes.map(c => String(c).toUpperCase()).filter(c => COUNTRY_MAP[c]))];
+    const sel = document.getElementById('editCountryAdd');
+    if (sel) {
+      sel.innerHTML = '<option value="">اختر دولة لإضافتها...</option>' +
+        Object.entries(COUNTRY_MAP).map(([c, [n]]) => `<option value="${c}">${n}</option>`).join('');
+      sel.onchange = () => {
+        const code = sel.value;
+        if (code && !editSelectedCountries.includes(code)) {
+          editSelectedCountries.push(code);
+          renderEditCountryPills();
+        }
+        sel.value = '';
+      };
+    }
+    const box = document.getElementById('editCountryPills');
+    if (box) {
+      box.onclick = ev => {
+        const btn = ev.target.closest('[data-rm-edit-country]');
+        if (!btn) return;
+        editSelectedCountries = editSelectedCountries.filter(c => c !== btn.dataset.rmEditCountry);
+        renderEditCountryPills();
+      };
+    }
+    renderEditCountryPills();
+  }
+  document.addEventListener('click', async ev => {
+    const btn = ev.target.closest('[data-ai-review]');
+    if (!btn) return;
+    const resultBox = btn.parentElement.querySelector('.ai-review-result');
+    btn.disabled = true;
+    const prevText = btn.textContent;
+    btn.textContent = 'جاري الفحص...';
+
+    try {
+      const res = await A.authFetch('/ai/review', {
+        method: 'POST',
+        body: JSON.stringify({
+          headword: btn.dataset.headword,
+          definitionAr: btn.dataset.def || null,
+          exampleText: btn.dataset.ex || null,
+          reason: btn.dataset.reason || null
+        })
+      });
+      if (!res.ok) throw new Error('AI review failed');
+      const data = await res.json();
+      if (resultBox) {
+        const isApprove = String(data.recommendation || '').toUpperCase() === 'APPROVE';
+        resultBox.hidden = false;
+        resultBox.innerHTML = `<span class="badge ${isApprove ? '' : 'warn'}">${isApprove ? 'توصية: قبول' : 'توصية: رفض / مراجعة'}</span> ${esc(data.reason || '')}`;
+      }
+    } catch {
+      if (resultBox) {
+        resultBox.hidden = false;
+        resultBox.textContent = 'تعذّر الاتصال بالذكاء الاصطناعي. تأكد من إعداد GEMINI_API_KEY على الخادم.';
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prevText;
+    }
+  });
   init();
 })();
