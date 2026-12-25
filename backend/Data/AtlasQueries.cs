@@ -417,8 +417,8 @@ public class AtlasQueries
             u.username,
             e.submitted_by,
             e.tone,
-            MAX(s.definition_ar) AS definition_ar,
-            MAX(s.gloss_en) AS gloss_en,
+            COALESCE(MAX(s.definition_ar) FILTER (WHERE s.status = 'PENDING'), MAX(s.definition_ar)) AS definition_ar,
+            COALESCE(MAX(s.gloss_en) FILTER (WHERE s.status = 'PENDING'), MAX(s.gloss_en)) AS gloss_en,
             MAX(d.code) AS dialect_code,
             MAX(d.name_ar) AS dialect_name_ar,
             MAX(ex.example_text) AS example_text,
@@ -581,7 +581,10 @@ public class AtlasQueries
           WHERE sense_id = (
               SELECT sense_id FROM senses
               WHERE entry_id = @entryId
-              ORDER BY sense_number ASC, sense_id ASC
+              ORDER BY
+                  CASE WHEN status = 'PENDING' THEN 0 ELSE 1 END,
+                  sense_number ASC,
+                  sense_id ASC
               LIMIT 1
           )
           RETURNING sense_id;
@@ -856,6 +859,7 @@ public class AtlasQueries
       throw;
     }
   }
+
   public async Task<bool> AddExampleAsync(int entryId, AddExampleRequest req)
   {
     await using var conn = await _dbFactory.CreateOpenConnectionAsync();
