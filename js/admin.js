@@ -221,7 +221,8 @@ function openEditModal(item) {
 
     try {
       const q = encodeURIComponent((query || '').trim());
-      const res = await A.authFetch(`/entries?q=${q}&status=ALL&limit=50`);
+      const status = $('entryStatusFilter') ? $('entryStatusFilter').value : 'ALL';
+      const res = await A.authFetch(`/entries?q=${q}&status=${encodeURIComponent(status)}&limit=50`);
       if (!res.ok) return;
       const raw = await res.json();
 
@@ -284,8 +285,10 @@ function openEditModal(item) {
     }
   }
 
-  if ($('entrySearchBtn')) {
-    $('entrySearchBtn').addEventListener('click', () => searchEntries($('entrySearch').value));
+  if ($('entryStatusFilter')) {
+    $('entryStatusFilter').addEventListener('change', () => {
+      searchEntries($('entrySearch') ? $('entrySearch').value : '');
+    });
   }
   if ($('entrySearch')) {
     $('entrySearch').addEventListener('keydown', ev => {

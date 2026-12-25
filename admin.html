@@ -168,18 +168,22 @@
             "
           >
             <h2 style="font-size: 18px">البحث وتعديل وحذف الكلمات</h2>
-            <div style="display: flex; gap: 8px; flex: 1; max-width: 420px">
+            <div class="dash-search-group">
+              <select
+                id="entryStatusFilter"
+                class="dash-select"
+                aria-label="تصفية حسب الحالة"
+              >
+                <option value="ALL">كل الحالات</option>
+                <option value="APPROVED">مقبولة (APPROVED)</option>
+                <option value="PENDING">قيد المراجعة (PENDING)</option>
+                <option value="REJECTED">مرفوضة (REJECTED)</option>
+              </select>
               <input
                 id="entrySearch"
+                class="dash-input"
                 type="search"
                 placeholder="ابحث عن كلمة أو معنى..."
-                style="
-                  flex: 1;
-                  background: var(--bg);
-                  border: 1px solid var(--line);
-                  border-radius: 8px;
-                  padding: 6px 12px;
-                "
               />
               <button type="button" class="btn primary" id="entrySearchBtn">
                 بحث
