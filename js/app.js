@@ -797,7 +797,7 @@ document.addEventListener('click', async ev => {
   }
 
   if ($('sType')) $('sType').addEventListener('change', syncSugType);
-  if ($('sugForm')) {
+if ($('sugForm')) {
     $('sugForm').addEventListener('submit', async ev => {
       ev.preventDefault();
       const type = $('sType').value;
@@ -840,9 +840,11 @@ document.addEventListener('click', async ev => {
             method: 'POST',
             body: JSON.stringify({ reason })
           });
-          if (!res.ok) throw new Error('Failed');
+          if (!res.ok) throw new Error();
         } catch (e) {
-          console.warn('Could not send suggestion to server:', e);
+          $('sErr').textContent = 'تعذّر إرسال الاقتراح، تأكد من تسجيل الدخول وحاول مجدداً.';
+          $('sErr').hidden = false;
+          return;
         }
       }
 

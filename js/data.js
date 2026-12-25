@@ -161,7 +161,6 @@ window.AtlasData = (function () {
   // Live array mutated when API loads or user submits a new word
   const ENTRIES = [...FALLBACK_ENTRIES];
 
-  // Hero & Compare modal curated sets (order matches RKEYS: levant, egypt, gulf, maghreb, iraq)
   const MEANINGS = [
     { name: 'الآن', w: ['هلّق / هسّا', 'دلوقتي', 'الحين', 'دابا / توّا', 'هسّه'], ex: ['هسّا بطلع من الدوام.', 'أنا جاي دلوقتي.', 'الحين أجي.', 'دابا نجي.', 'هسّه وصلت للبيت.'] },
     { name: 'كثير', w: ['كتير', 'كتير أوي', 'وايد', 'برشا / بزّاف', 'هواية'], ex: ['في ناس كتير.', 'في ناس كتير أوي.', 'عندي وايد شغل.', 'فمّا برشا ناس.', 'عندي هواية شغل.'] },
@@ -221,26 +220,18 @@ window.AtlasData = (function () {
   const entryCount = n => (n === 0 ? 'لا مداخل' : n === 1 ? 'مدخل واحد' : n === 2 ? 'مدخلان' : n <= 10 ? n + ' مداخل' : n + ' مدخلاً');
 
   /* ============ LIVE RENDER API INTEGRATION ============ */
-const CODE_ALIASES = {
-    // Jordan
+  const CODE_ALIASES = {
     JO: 'JO', AMM: 'JO', SAL: 'JO',
-    // Palestine
     PS: 'PS', JER: 'PS',
-    // Lebanon
     LB: 'LB', BEI: 'LB',
-    // Syria
     SY: 'SY', DAM: 'SY', ALE: 'SY',
-    // Egypt
     EG: 'EG', CAI: 'EG', ALX: 'EG', ASW: 'EG',
-    // Iraq
     IQ: 'IQ', BAG: 'IQ', BAS: 'IQ', MOS: 'IQ',
-    // Gulf
     SA: 'SA', RIY: 'SA', JED: 'SA',
     KW: 'KW', BH: 'BH',
     QA: 'QA', DOH: 'QA',
     AE: 'AE',
     OM: 'OM', MUS: 'OM',
-    // Maghreb
     MA: 'MA', RAB: 'MA', FES: 'MA',
     DZ: 'DZ', ALG: 'DZ',
     TN: 'TN', TUN: 'TN', SFA: 'TN',
@@ -254,7 +245,8 @@ const CODE_ALIASES = {
   }
 
   function mapApiEntry(raw) {
-    const id = String(raw.senseId || raw.entryId || raw.id || Math.random().toString(36).slice(2));
+    const entryId = raw.entryId ?? raw.id;
+    const id = String(entryId || raw.senseId || Math.random().toString(36).slice(2));
     const entry_text = raw.headword || raw.entry_text || '';
     const rawCodes = Array.isArray(raw.dialectCodes) ? raw.dialectCodes : [raw.dialectCode || ''];
     const codes = [...new Set(rawCodes.map(extractCode).filter(c => COUNTRIES[c]))];
@@ -262,7 +254,7 @@ const CODE_ALIASES = {
 
     const glossAr = raw.definitionAr || raw.glossEn || '—';
     const glossEn = raw.glossEn || raw.definitionEn || '';
-let examples = [];
+    let examples = [];
     if (raw.examplesJson) {
       try {
         const parsed = typeof raw.examplesJson === 'string'
@@ -286,7 +278,7 @@ let examples = [];
 
     return {
       id,
-      entryId: raw.entryId, // <-- ADD THIS LINE
+      entryId,
       entry_text,
       normalized: raw.normalizedText || norm(entry_text),
       root: '—',
@@ -298,7 +290,6 @@ let examples = [];
     };
   }
 
-
   async function loadFromApi() {
     try {
       const res = await fetch(`${API_BASE_URL}/entries?limit=50000`);
@@ -308,8 +299,15 @@ let examples = [];
       if (items.length > 0) {
         const mapped = items.map(mapApiEntry).filter(e => e.entry_text);
         if (mapped.length > 0) {
+          const byEntry = new Map();
+          for (const e of mapped) {
+            const key = e.entryId != null ? e.entryId : e.id;
+            const prev = byEntry.get(key);
+            if (prev) prev.senses.push(...e.senses);
+            else byEntry.set(key, e);
+          }
           ENTRIES.length = 0;
-          ENTRIES.push(...mapped);
+          ENTRIES.push(...byEntry.values());
           return true;
         }
       }
@@ -319,12 +317,11 @@ let examples = [];
     return false;
   }
 
-async function submitNewEntry(payload) {
+  async function submitNewEntry(payload) {
     const selectedCodes = (payload.countries && payload.countries.length)
       ? payload.countries
       : [payload.country];
 
-    // 1. Add immediately to local UI with pending flag so the user sees it right away
     const localEntry = {
       id: 'new-' + Date.now(),
       entry_text: payload.entry_text,
@@ -339,9 +336,7 @@ async function submitNewEntry(payload) {
       ],
       equiv: {}
     };
-    ENTRIES.unshift(localEntry);
 
-    // 2. Look up the real dialectId(s) and POST to Render API
     try {
       const dialectRes = await fetch(`${API_BASE_URL}/dialects`);
       if (!dialectRes.ok) {
@@ -378,12 +373,17 @@ async function submitNewEntry(payload) {
       });
 
       if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        console.warn(`POST /entries returned ${res.status}:`, errText);
+        throw new Error(res.status === 401
+          ? 'انتهت الجلسة، يرجى تسجيل الدخول مجدداً.'
+          : 'تعذّر إرسال الكلمة، حاول مجدداً.');
       }
     } catch (err) {
-      console.warn('POST to Render API failed (saved in current session):', err);
+      throw new Error(err.message && !/fetch/i.test(err.message)
+        ? err.message
+        : 'تعذّر الاتصال بالخادم، حاول بعد قليل.');
     }
+
+    ENTRIES.unshift(localEntry);
     return localEntry;
   }
 

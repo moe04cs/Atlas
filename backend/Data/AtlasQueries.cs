@@ -203,7 +203,6 @@ public class AtlasQueries
       entryCmd.Parameters.AddWithValue("@submittedBy", submittedBy.HasValue ? submittedBy.Value : DBNull.Value);
       int entryId = Convert.ToInt32(await entryCmd.ExecuteScalarAsync());
 
-      // Reuse an existing sense if the entry already has a matching Arabic definition or English gloss
       string normalizedDef = NormalizeArabic(req.DefinitionAr);
       string normalizedGlossEn = (req.GlossEn ?? string.Empty).Trim().ToLowerInvariant();
 
@@ -257,7 +256,6 @@ public class AtlasQueries
         }
       }
 
-      // Save or reuse all selected countries (falls back to single DialectId if DialectIds is empty)
       var targetDialectIds = (req.DialectIds != null && req.DialectIds.Count > 0)
           ? req.DialectIds.Distinct().ToList()
           : new List<int> { req.DialectId };
@@ -461,6 +459,18 @@ public class AtlasQueries
       exCmd.Parameters.AddWithValue("entryId", entryId);
       exCmd.Parameters.AddWithValue("status", newStatus);
       await exCmd.ExecuteNonQueryAsync();
+
+      if (newStatus == "REJECTED")
+      {
+        const string rejSql = """
+            UPDATE entries SET status = 'REJECTED'
+            WHERE entry_id = @entryId
+              AND NOT EXISTS (SELECT 1 FROM senses WHERE entry_id = @entryId AND status = 'APPROVED');
+            """;
+        await using var rejCmd = new NpgsqlCommand(rejSql, conn, tx);
+        rejCmd.Parameters.AddWithValue("entryId", entryId);
+        await rejCmd.ExecuteNonQueryAsync();
+      }
 
       await tx.CommitAsync();
       return result is int uid ? uid : null;
