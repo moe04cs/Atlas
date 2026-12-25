@@ -290,4 +290,167 @@ public class AuthQueries
         cmd.Parameters.AddWithValue("isBanned", isBanned);
         return await cmd.ExecuteNonQueryAsync() > 0;
     }
+    public async Task<(UserDto? User, string? Error)> UpdateUsernameAsync(int userId, string username)
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+        const string sql = """
+            UPDATE users
+            SET username = @username
+            WHERE user_id = @userId
+            RETURNING user_id, username, email, role, points, theme_pref;
+            """;
+        try
+        {
+            await using var cmd = new NpgsqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("username", username.Trim());
+            cmd.Parameters.AddWithValue("userId", userId);
+
+            await using var reader = await cmd.ExecuteReaderAsync();
+            if (!await reader.ReadAsync()) return (null, "المستخدم غير موجود.");
+
+            return (new UserDto(
+                UserId: reader.GetInt32(0),
+                Username: reader.GetString(1),
+                Email: reader.GetString(2),
+                Role: reader.GetString(3),
+                Points: reader.GetInt32(4),
+                ThemePref: reader.GetString(5)
+            ), null);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23505")
+        {
+            return (null, "اسم المستخدم مستخدم مسبقاً.");
+        }
+    }
+
+    public async Task<(string? Code, string? Username, string? Error)> RequestEmailChangeAsync(int userId, string newEmail)
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+        var cleanEmail = newEmail.Trim().ToLowerInvariant();
+
+        const string checkSql = "SELECT 1 FROM users WHERE LOWER(email) = @email AND user_id <> @userId;";
+        await using (var checkCmd = new NpgsqlCommand(checkSql, conn))
+        {
+            checkCmd.Parameters.AddWithValue("email", cleanEmail);
+            checkCmd.Parameters.AddWithValue("userId", userId);
+            if (await checkCmd.ExecuteScalarAsync() is not null)
+                return (null, null, "هذا البريد الإلكتروني مرتبط بحساب آخر.");
+        }
+
+        var code = Random.Shared.Next(100000, 999999).ToString();
+        const string sql = """
+            UPDATE users
+            SET pending_email = @newEmail,
+                verification_code = @code,
+                verification_purpose = 'email_change',
+                verification_expires_at = NOW() + INTERVAL '15 minutes'
+            WHERE user_id = @userId
+            RETURNING username;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("newEmail", cleanEmail);
+        cmd.Parameters.AddWithValue("code", code);
+        cmd.Parameters.AddWithValue("userId", userId);
+
+        var username = await cmd.ExecuteScalarAsync() as string;
+        return username is null ? (null, null, "المستخدم غير موجود.") : (code, username, null);
+    }
+
+    public async Task<UserDto?> ConfirmEmailChangeAsync(int userId, string code)
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+        const string sql = """
+            UPDATE users
+            SET email = pending_email,
+                pending_email = NULL,
+                is_verified = TRUE,
+                verification_code = NULL,
+                verification_purpose = NULL,
+                verification_expires_at = NULL
+            WHERE user_id = @userId
+              AND pending_email IS NOT NULL
+              AND verification_purpose = 'email_change'
+              AND verification_code = @code
+              AND verification_expires_at > NOW()
+            RETURNING user_id, username, email, role, points, theme_pref;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("userId", userId);
+        cmd.Parameters.AddWithValue("code", code.Trim());
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync()) return null;
+
+        return new UserDto(
+            UserId: reader.GetInt32(0),
+            Username: reader.GetString(1),
+            Email: reader.GetString(2),
+            Role: reader.GetString(3),
+            Points: reader.GetInt32(4),
+            ThemePref: reader.GetString(5)
+        );
+    }
+
+    public async Task<(string? Code, string? Email, string? Username, string? Error)> RequestPasswordChangeCodeAsync(int userId, string currentPassword)
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+        const string readSql = "SELECT email, username, password_hash FROM users WHERE user_id = @userId;";
+
+        string email, username, hash;
+        await using (var readCmd = new NpgsqlCommand(readSql, conn))
+        {
+            readCmd.Parameters.AddWithValue("userId", userId);
+            await using var reader = await readCmd.ExecuteReaderAsync();
+            if (!await reader.ReadAsync()) return (null, null, null, "المستخدم غير موجود.");
+            email = reader.GetString(0);
+            username = reader.GetString(1);
+            hash = reader.GetString(2);
+        }
+
+        if (!BCrypt.Net.BCrypt.Verify(currentPassword, hash))
+            return (null, null, null, "كلمة المرور الحالية غير صحيحة.");
+
+        var code = Random.Shared.Next(100000, 999999).ToString();
+        const string updateSql = """
+            UPDATE users
+            SET verification_code = @code,
+                verification_purpose = 'password_change',
+                verification_expires_at = NOW() + INTERVAL '15 minutes'
+            WHERE user_id = @userId;
+            """;
+
+        await using var cmd = new NpgsqlCommand(updateSql, conn);
+        cmd.Parameters.AddWithValue("code", code);
+        cmd.Parameters.AddWithValue("userId", userId);
+        await cmd.ExecuteNonQueryAsync();
+
+        return (code, email, username, null);
+    }
+
+    public async Task<bool> ConfirmPasswordChangeAsync(int userId, string code, string newPassword)
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+        var newHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
+
+        const string sql = """
+            UPDATE users
+            SET password_hash = @newHash,
+                verification_code = NULL,
+                verification_purpose = NULL,
+                verification_expires_at = NULL
+            WHERE user_id = @userId
+              AND verification_purpose = 'password_change'
+              AND verification_code = @code
+              AND verification_expires_at > NOW();
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("newHash", newHash);
+        cmd.Parameters.AddWithValue("userId", userId);
+        cmd.Parameters.AddWithValue("code", code.Trim());
+
+        return await cmd.ExecuteNonQueryAsync() > 0;
+    }
 }

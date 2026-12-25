@@ -85,3 +85,8 @@ public record AiCompareRequest(string Word, string? MeaningAr = null);
 
 public record VerifyEmailRequest(string Email, string Code);
 public record ResendCodeRequest(string Email);
+public record UpdateProfileRequest(string Username);
+public record RequestEmailChangeRequest(string NewEmail);
+public record ConfirmEmailChangeRequest(string Code);
+public record RequestPasswordCodeRequest(string CurrentPassword);
+public record ConfirmPasswordChangeRequest(string Code, string NewPassword);

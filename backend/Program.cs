@@ -125,7 +125,13 @@ async Task<IResult> CallGeminiJsonAsync(string prompt, IConfiguration cfg, strin
 
     return Results.Content(text ?? fallbackJson, "application/json");
 }
-async Task<bool> SendVerificationEmailAsync(string toEmail, string username, string code, IConfiguration cfg)
+async Task<bool> SendVerificationEmailAsync(
+    string toEmail,
+    string username,
+    string code,
+    IConfiguration cfg,
+    string subject = "رمز التحقق",
+    string actionLabel = "رمز التحقق الخاص بحسابك في <strong>لَهَجاتُنا</strong> هو:")
 {
     var apiKey = (cfg["BREVO_API_KEY"] ?? Environment.GetEnvironmentVariable("BREVO_API_KEY"))?.Trim();
     var senderEmail = (cfg["BREVO_SENDER_EMAIL"] ?? Environment.GetEnvironmentVariable("BREVO_SENDER_EMAIL"))?.Trim();
@@ -142,11 +148,11 @@ async Task<bool> SendVerificationEmailAsync(string toEmail, string username, str
     {
         sender = new { name = "لَهَجاتُنا", email = senderEmail },
         to = new[] { new { email = toEmail, name = username } },
-        subject = $"رمز التحقق: {code}",
+        subject = $"{subject}: {code}",
         htmlContent = $"""
             <div dir="rtl" style="font-family:Arial,sans-serif;line-height:1.7">
               <h2>أهلاً {System.Net.WebUtility.HtmlEncode(username)}</h2>
-              <p>رمز التحقق الخاص بحسابك في <strong>لَهَجاتُنا</strong> هو:</p>
+              <p>{actionLabel}</p>
               <p style="font-size:28px;font-weight:bold;letter-spacing:4px">{code}</p>
               <p>ينتهي هذا الرمز خلال 15 دقيقة.</p>
             </div>
@@ -246,7 +252,98 @@ app.MapPut("/api/auth/theme", async (ThemePrefRequest req, ClaimsPrincipal princ
     await auth.UpdateThemeAsync(userId, req.ThemePref);
     return Results.Ok(new { themePref = req.ThemePref });
 }).RequireAuthorization();
+app.MapPut("/api/auth/profile", async (UpdateProfileRequest req, ClaimsPrincipal principal, AuthQueries auth) =>
+{
+    var idClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!int.TryParse(idClaim, out var userId)) return Results.Unauthorized();
 
+    if (string.IsNullOrWhiteSpace(req.Username) || req.Username.Trim().Length < 3)
+        return Results.BadRequest(new { error = "اسم المستخدم يجب أن يكون 3 أحرف على الأقل." });
+
+    var (user, error) = await auth.UpdateUsernameAsync(userId, req.Username);
+    if (user is null) return Results.Conflict(new { error });
+
+    return Results.Ok(new AuthResponse(CreateToken(user), user));
+}).RequireAuthorization();
+
+app.MapPost("/api/auth/email/request-change", async (RequestEmailChangeRequest req, ClaimsPrincipal principal, AuthQueries auth, IConfiguration cfg) =>
+{
+    var idClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!int.TryParse(idClaim, out var userId)) return Results.Unauthorized();
+
+    if (string.IsNullOrWhiteSpace(req.NewEmail) || !req.NewEmail.Contains('@'))
+        return Results.BadRequest(new { error = "يرجى إدخال بريد إلكتروني صحيح." });
+
+    var (code, username, error) = await auth.RequestEmailChangeAsync(userId, req.NewEmail);
+    if (code is null) return Results.Conflict(new { error });
+
+    await SendVerificationEmailAsync(
+        req.NewEmail.Trim().ToLowerInvariant(),
+        username ?? "مستخدم",
+        code,
+        cfg,
+        "تأكيد تغيير البريد الإلكتروني",
+        "لتأكيد تغيير بريدك الإلكتروني في <strong>لَهَجاتُنا</strong>، أدخل الرمز التالي:"
+    );
+
+    return Results.Ok(new { sent = true, pendingEmail = req.NewEmail.Trim().ToLowerInvariant() });
+}).RequireAuthorization();
+
+app.MapPost("/api/auth/email/confirm", async (ConfirmEmailChangeRequest req, ClaimsPrincipal principal, AuthQueries auth) =>
+{
+    var idClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!int.TryParse(idClaim, out var userId)) return Results.Unauthorized();
+
+    if (string.IsNullOrWhiteSpace(req.Code))
+        return Results.BadRequest(new { error = "يرجى إدخال رمز التحقق." });
+
+    var user = await auth.ConfirmEmailChangeAsync(userId, req.Code);
+    if (user is null)
+        return Results.BadRequest(new { error = "رمز التحقق غير صحيح أو منتهي الصلاحية." });
+
+    return Results.Ok(new AuthResponse(CreateToken(user), user));
+}).RequireAuthorization();
+
+app.MapPost("/api/auth/password/request-code", async (RequestPasswordCodeRequest req, ClaimsPrincipal principal, AuthQueries auth, IConfiguration cfg) =>
+{
+    var idClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!int.TryParse(idClaim, out var userId)) return Results.Unauthorized();
+
+    if (string.IsNullOrWhiteSpace(req.CurrentPassword))
+        return Results.BadRequest(new { error = "يرجى إدخال كلمة المرور الحالية." });
+
+    var (code, email, username, error) = await auth.RequestPasswordChangeCodeAsync(userId, req.CurrentPassword);
+    if (code is null || email is null)
+        return Results.BadRequest(new { error = error ?? "تعذّر إرسال الرمز." });
+
+    await SendVerificationEmailAsync(
+        email,
+        username ?? "مستخدم",
+        code,
+        cfg,
+        "رمز تغيير كلمة المرور",
+        "لتأكيد تغيير كلمة المرور لحسابك في <strong>لَهَجاتُنا</strong>، أدخل الرمز التالي:"
+    );
+
+    return Results.Ok(new { sent = true });
+}).RequireAuthorization();
+
+app.MapPost("/api/auth/password/confirm", async (ConfirmPasswordChangeRequest req, ClaimsPrincipal principal, AuthQueries auth) =>
+{
+    var idClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!int.TryParse(idClaim, out var userId)) return Results.Unauthorized();
+
+    if (string.IsNullOrWhiteSpace(req.Code))
+        return Results.BadRequest(new { error = "يرجى إدخال رمز التحقق." });
+    if (string.IsNullOrWhiteSpace(req.NewPassword) || req.NewPassword.Length < 6)
+        return Results.BadRequest(new { error = "كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل." });
+
+    var ok = await auth.ConfirmPasswordChangeAsync(userId, req.Code, req.NewPassword);
+    if (!ok)
+        return Results.BadRequest(new { error = "رمز التحقق غير صحيح أو منتهي الصلاحية." });
+
+    return Results.Ok(new { updated = true });
+}).RequireAuthorization();
 // 5. Public Leaderboard
 app.MapGet("/api/leaderboard", async (AuthQueries auth) =>
     Results.Ok(await auth.GetLeaderboardAsync(10)));

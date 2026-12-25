@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>إعدادات الحساب | لَهَجاتُنا</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <div class="bar">
+          <a
+            href="index.html"
+            class="brand"
+            style="text-decoration: none; color: inherit"
+          >
+            <img
+              src="atlas-logo-mark.svg"
+              alt="شعار لَهَجاتُنا"
+              width="40"
+              height="40"
+              class="brand-mark"
+            />
+            <div>
+              <h1>لَهَجاتُنا</h1>
+              <small>إعدادات الحساب</small>
+            </div>
+          </a>
+          <div class="actions">
+            <a href="index.html" class="btn">العودة إلى الأطلس</a>
+            <button type="button" class="btn" id="profLogoutBtn">
+              تسجيل الخروج
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main
+      class="wrap"
+      style="max-width: 680px; margin: 24px auto 60px; display: grid; gap: 16px"
+    >
+      <section class="profile-card">
+        <div class="profile-top">
+          <strong id="pUsernameHeading">—</strong>
+          <span class="badge" id="pRole">—</span>
+        </div>
+        <p class="hint" id="pEmailDisplay">—</p>
+        <p class="hint">النقاط: <b id="pPoints">0</b></p>
+      </section>
+
+      <!-- 1. Username (No email verification needed) -->
+      <form
+        class="profile-card"
+        id="usernameForm"
+        style="display: grid; gap: 10px"
+        novalidate
+      >
+        <h2>تغيير اسم المستخدم</h2>
+        <div class="field">
+          <label for="newUsername">اسم المستخدم الجديد</label>
+          <input id="newUsername" type="text" required minlength="3" />
+        </div>
+        <p class="error" id="usernameErr" hidden></p>
+        <button type="submit" class="btn primary" style="justify-self: start">
+          حفظ اسم المستخدم
+        </button>
+      </form>
+
+      <!-- 2. Email change (Fresh verification code sent to NEW email) -->
+      <section class="profile-card" style="display: grid; gap: 12px">
+        <h2>تغيير البريد الإلكتروني</h2>
+        <form id="emailRequestForm" style="display: grid; gap: 10px" novalidate>
+          <div class="field">
+            <label for="newEmail">البريد الإلكتروني الجديد</label>
+            <input
+              id="newEmail"
+              type="email"
+              dir="ltr"
+              placeholder="new@example.com"
+              required
+            />
+          </div>
+          <p class="error" id="emailErr" hidden></p>
+          <button type="submit" class="btn" style="justify-self: start">
+            إرسال رمز التحقق للبريد الجديد
+          </button>
+        </form>
+
+        <form
+          id="emailConfirmForm"
+          style="display: grid; gap: 10px"
+          hidden
+          novalidate
+        >
+          <p class="hint" id="emailPendingHint"></p>
+          <div class="field">
+            <label for="emailCode">رمز التحقق (6 أرقام)</label>
+            <input
+              id="emailCode"
+              type="text"
+              inputmode="numeric"
+              maxlength="6"
+              dir="ltr"
+              placeholder="123456"
+              required
+            />
+          </div>
+          <button type="submit" class="btn primary" style="justify-self: start">
+            تأكيد تغيير البريد
+          </button>
+        </form>
+      </section>
+
+      <!-- 3. Password change (Fresh verification code sent to CURRENT email) -->
+      <section class="profile-card" style="display: grid; gap: 12px">
+        <h2>تغيير كلمة المرور</h2>
+        <form id="pwdRequestForm" style="display: grid; gap: 10px" novalidate>
+          <div class="field">
+            <label for="currentPassword">كلمة المرور الحالية</label>
+            <input id="currentPassword" type="password" dir="ltr" required />
+          </div>
+          <p class="error" id="pwdErr" hidden></p>
+          <button type="submit" class="btn" style="justify-self: start">
+            إرسال رمز التحقق لبريدي
+          </button>
+        </form>
+
+        <form
+          id="pwdConfirmForm"
+          style="display: grid; gap: 10px"
+          hidden
+          novalidate
+        >
+          <p class="hint">
+            أدخل الرمز الذي وصلك على بريدك الإلكتروني وكلمة المرور الجديدة.
+          </p>
+          <div class="field">
+            <label for="pwdCode">رمز التحقق (6 أرقام)</label>
+            <input
+              id="pwdCode"
+              type="text"
+              inputmode="numeric"
+              maxlength="6"
+              dir="ltr"
+              placeholder="123456"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="newPassword">كلمة المرور الجديدة</label>
+            <input
+              id="newPassword"
+              type="password"
+              dir="ltr"
+              minlength="6"
+              required
+            />
+          </div>
+          <button type="submit" class="btn primary" style="justify-self: start">
+            تأكيد تغيير كلمة المرور
+          </button>
+        </form>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" hidden></div>
+
+    <script src="js/data.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/profile.js"></script>
+  </body>
+</html>
