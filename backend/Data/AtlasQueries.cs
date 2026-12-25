@@ -63,7 +63,6 @@ public class AtlasQueries
 
     var sql = new StringBuilder();
 
-    // Gather the selected dialect AND all child dialects beneath it (e.g., LEV -> JO -> AMM, SAL)
     if (hasDialect)
     {
       sql.AppendLine("""
@@ -99,7 +98,8 @@ public class AtlasQueries
                         )
                     ) FILTER (WHERE ex.example_text IS NOT NULL AND ex.example_text <> ''),
                     '[]'::json
-                ) AS examples_json
+                ) AS examples_json,
+                e.created_by
             """);
 
     sql.AppendLine(hasQuery
@@ -124,7 +124,7 @@ public class AtlasQueries
     }
 
     sql.AppendLine("""
-            GROUP BY e.entry_id, s.sense_id, e.headword, e.normalized_text, s.definition_ar, s.gloss_en, e.tone, s.status
+            GROUP BY e.entry_id, s.sense_id, e.headword, e.normalized_text, s.definition_ar, s.gloss_en, e.tone, s.status, e.created_by
             ORDER BY sim_score DESC, e.entry_id ASC
             LIMIT @limit;
             """);
@@ -159,11 +159,51 @@ public class AtlasQueries
           DialectNamesAr: reader.GetFieldValue<string[]>(9),
           ExampleText: reader.IsDBNull(10) ? null : reader.GetString(10),
           MsaTranslation: reader.IsDBNull(11) ? null : reader.GetString(11),
-          ExamplesJson: reader.IsDBNull(12) ? "[]" : reader.GetString(12)
+          ExamplesJson: reader.IsDBNull(12) ? "[]" : reader.GetString(12),
+          CreatedBy: reader.IsDBNull(13) ? null : reader.GetString(13)
       ));
     }
 
     return results;
+  }
+
+  // 2b. Fetch submissions belonging to a specific user (for "My Submissions")
+  public async Task<List<MySubmissionDto>> GetMySubmissionsAsync(int userId)
+  {
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+    const string sql = """
+        SELECT
+            e.entry_id,
+            e.headword,
+            e.status,
+            e.tone,
+            MAX(s.definition_ar) AS definition_ar,
+            e.created_by
+        FROM entries e
+        LEFT JOIN senses s ON s.entry_id = e.entry_id
+        WHERE e.submitted_by = @userId
+        GROUP BY e.entry_id, e.headword, e.status, e.tone, e.created_by
+        ORDER BY e.entry_id DESC;
+        """;
+
+    var list = new List<MySubmissionDto>();
+    await using var cmd = new NpgsqlCommand(sql, conn);
+    cmd.Parameters.AddWithValue("userId", userId);
+
+    await using var reader = await cmd.ExecuteReaderAsync();
+    while (await reader.ReadAsync())
+    {
+      list.Add(new MySubmissionDto(
+          EntryId: reader.GetInt32(0),
+          Headword: reader.GetString(1),
+          Status: reader.GetString(2),
+          Tone: reader.IsDBNull(3) ? null : reader.GetString(3),
+          DefinitionAr: reader.IsDBNull(4) ? null : reader.GetString(4),
+          CreatedBy: reader.IsDBNull(5) ? null : reader.GetString(5)
+      ));
+    }
+    return list;
   }
 
   // 3. Insert a new community slang submission across 3-4 tables in one transaction
@@ -332,7 +372,6 @@ public class AtlasQueries
     }
   }
 
-  // Helper: Strip diacritics and unify Alef, Alef Maqsura, and Ta Marbuta
   private static string NormalizeArabic(string? input)
   {
     if (string.IsNullOrWhiteSpace(input)) return string.Empty;
@@ -365,7 +404,8 @@ public class AtlasQueries
             MAX(d.code) AS dialect_code,
             MAX(d.name_ar) AS dialect_name_ar,
             MAX(ex.example_text) AS example_text,
-            MAX(ex.msa_translation) AS msa_translation
+            MAX(ex.msa_translation) AS msa_translation,
+            e.created_by
         FROM entries e
         LEFT JOIN users u ON u.user_id = e.submitted_by
         LEFT JOIN senses s ON s.entry_id = e.entry_id
@@ -373,7 +413,7 @@ public class AtlasQueries
         LEFT JOIN dialects d ON d.dialect_id = sd.dialect_id
         LEFT JOIN examples ex ON ex.sense_dialect_id = sd.sense_dialect_id
         WHERE e.status = 'PENDING' OR s.status = 'PENDING' OR sd.status = 'PENDING' OR ex.status = 'PENDING'
-        GROUP BY e.entry_id, e.headword, e.status, u.username, e.submitted_by, e.tone
+        GROUP BY e.entry_id, e.headword, e.status, u.username, e.submitted_by, e.tone, e.created_by
         ORDER BY e.entry_id DESC;
         """;
 
@@ -395,7 +435,8 @@ public class AtlasQueries
         dialectCode = reader.IsDBNull(8) ? null : reader.GetString(8),
         dialectNameAr = reader.IsDBNull(9) ? null : reader.GetString(9),
         exampleText = reader.IsDBNull(10) ? null : reader.GetString(10),
-        msaTranslation = reader.IsDBNull(11) ? null : reader.GetString(11)
+        msaTranslation = reader.IsDBNull(11) ? null : reader.GetString(11),
+        createdBy = reader.IsDBNull(12) ? null : reader.GetString(12)
       });
     }
     return list;

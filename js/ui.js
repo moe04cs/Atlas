@@ -213,6 +213,7 @@ window.AtlasUI = (function () {
             <div>${D.hl(activeS.gloss_ar || '—', q)}${e.senses.length > 1 ? ` <span class="hint">(${e.senses.length === 2 ? 'معنيان' : e.senses.length + ' معانٍ'})</span>` : ''}</div>
             <div class="badges">
               ${e.pending ? '<span class="badge warn">قيد المراجعة</span>' : ''}
+              ${e.aiSuggested ? '<span class="badge plain">مقترح بالذكاء الاصطناعي</span>' : ''}
               ${D.entryRegions(e).map(r => `<span class="badge">${D.REGIONS[r]}</span>`).join('')}
             </div>
           </span>

@@ -26,7 +26,8 @@ public record EntryDto(
     string[] DialectNamesAr,
     string? ExampleText,
     string? MsaTranslation,
-    string? ExamplesJson = null
+    string? ExamplesJson = null,
+    string? CreatedBy = null
 );
 
 // 3. Sent by POST /api/entries
@@ -51,6 +52,24 @@ public record UpdateEntryRequest(
     string? ExampleText,
     string? MsaTranslation,
     List<string>? DialectCodes = null
+);
+
+// 5. Returned by GET /api/entries/mine
+public record MySubmissionDto(
+    int EntryId,
+    string Headword,
+    string Status,
+    string? Tone,
+    string? DefinitionAr,
+    string? CreatedBy
+);
+
+// 6. Returned by GET /api/leaderboard
+public record LeaderboardEntryDto(
+    int UserId,
+    string Username,
+    string Role,
+    int Points
 );
 
 public record VoteRequest(int Vote);

@@ -105,7 +105,10 @@
           <div style="display:grid;gap:4px;text-align:start;width:100%">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <strong style="font-size:1.1em">${esc(item.headword)}</strong>
-              <span class="badge plain">${esc(item.tone || 'محايد')}</span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                ${item.createdBy === 'ai_compare' ? '<span class="badge plain">مقترح بالذكاء الاصطناعي</span>' : ''}
+                <span class="badge plain">${esc(item.tone || 'محايد')}</span>
+              </div>
             </div>
             ${item.definitionAr ? `<div><b>المعنى:</b> ${esc(item.definitionAr)}</div>` : ''}
             ${item.glossEn ? `<div class="hint ltr" lang="en">${esc(item.glossEn)}</div>` : ''}

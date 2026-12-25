@@ -170,7 +170,11 @@ app.MapPut("/api/auth/theme", async (ThemePrefRequest req, ClaimsPrincipal princ
     return Results.Ok(new { themePref = req.ThemePref });
 }).RequireAuthorization();
 
-// 5. Atlas Routes
+// 5. Public Leaderboard
+app.MapGet("/api/leaderboard", async (AuthQueries auth) =>
+    Results.Ok(await auth.GetLeaderboardAsync(10)));
+
+// 6. Atlas Routes
 app.MapGet("/api/dialects", async (AtlasQueries db) =>
     Results.Ok(await db.GetDialectsAsync()));
 
@@ -185,6 +189,16 @@ app.MapGet("/api/entries", async (string? q, string? dialect, string? tone, stri
     }
     return Results.Ok(await db.SearchEntriesAsync(q, dialect, tone, requestedStatus, limit));
 });
+
+// Logged-in user's own submissions (pending, approved, rejected)
+app.MapGet("/api/entries/mine", async (ClaimsPrincipal principal, AtlasQueries db) =>
+{
+    var idClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!int.TryParse(idClaim, out var userId))
+        return Results.Unauthorized();
+
+    return Results.Ok(await db.GetMySubmissionsAsync(userId));
+}).RequireAuthorization();
 
 // Protected: only logged-in users can submit new entries
 app.MapPost("/api/entries", async (CreateEntryRequest req, ClaimsPrincipal principal, AtlasQueries db) =>

@@ -127,6 +127,7 @@ public class AuthQueries
 
         return await cmd.ExecuteNonQueryAsync() > 0;
     }
+
     public async Task<int> AwardPointsAsync(int userId, int delta = 10)
     {
         await using var conn = await _dbFactory.CreateOpenConnectionAsync();
@@ -150,6 +151,36 @@ public class AuthQueries
         var result = await cmd.ExecuteScalarAsync();
         return result is int pts ? pts : 0;
     }
+
+    public async Task<List<LeaderboardEntryDto>> GetLeaderboardAsync(int limit = 10)
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+        const string sql = """
+            SELECT user_id, username, role, points
+            FROM users
+            WHERE is_banned = FALSE
+            ORDER BY points DESC, user_id ASC
+            LIMIT @limit;
+            """;
+
+        var list = new List<LeaderboardEntryDto>();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("limit", Math.Clamp(limit, 1, 50));
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            list.Add(new LeaderboardEntryDto(
+                UserId: reader.GetInt32(0),
+                Username: reader.GetString(1),
+                Role: reader.GetString(2),
+                Points: reader.GetInt32(3)
+            ));
+        }
+        return list;
+    }
+
     public async Task<List<object>> GetAllUsersAsync()
     {
         await using var conn = await _dbFactory.CreateOpenConnectionAsync();

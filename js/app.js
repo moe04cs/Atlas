@@ -691,7 +691,8 @@ document.addEventListener('click', async ev => {
           gloss_ar: subAiBtn.dataset.meaning || word,
           gloss_en: '',
           example: subAiBtn.dataset.example || word,
-          msa: subAiBtn.dataset.msa || subAiBtn.dataset.meaning || word
+          msa: subAiBtn.dataset.msa || subAiBtn.dataset.meaning || word,
+          createdBy: 'ai_compare'
         });
         subAiBtn.textContent = 'تم الإرسال ✓';
         toast(`تم إرسال «${word}» للمراجعة`);
@@ -1024,7 +1025,10 @@ if ($('sugForm')) {
           <div style="display:grid;gap:4px;text-align:start;width:100%">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <strong style="font-size:1.05em">${D.esc(item.headword)}</strong>
-              <span class="badge plain">${D.esc(item.tone || 'محايد')}</span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                ${item.createdBy === 'ai_compare' ? '<span class="badge plain">مقترح بالذكاء الاصطناعي</span>' : ''}
+                <span class="badge plain">${D.esc(item.tone || 'محايد')}</span>
+              </div>
             </div>
             ${item.definitionAr ? `<div><b>المعنى:</b> ${D.esc(item.definitionAr)}</div>` : ''}
             ${item.glossEn ? `<div class="hint ltr" lang="en">${D.esc(item.glossEn)}</div>` : ''}
@@ -1063,10 +1067,74 @@ if ($('sugForm')) {
     }
   }
 
-  function openDrawer() {
+  const STATUS_META = {
+    PENDING: { label: 'قيد المراجعة', cls: 'plain' },
+    APPROVED: { label: 'مقبولة', cls: '' },
+    REJECTED: { label: 'مرفوضة', cls: 'plain' }
+  };
+
+  async function loadMySubmissions() {
+    const box = $('mySubmissionsList');
+    if (!box || !A.isLoggedIn()) return;
+    box.innerHTML = '<p class="hint">جاري التحميل...</p>';
+    try {
+      const res = await A.authFetch('/entries/mine');
+      if (!res.ok) throw new Error();
+      const items = await res.json();
+      if (!items.length) {
+        box.innerHTML = '<p class="hint">لم تقم بإرسال أي كلمات بعد.</p>';
+        return;
+      }
+      box.innerHTML = items.map(item => {
+        const meta = STATUS_META[item.status] || { label: item.status, cls: 'plain' };
+        const aiBadge = item.createdBy === 'ai_compare'
+          ? ' <span class="badge plain">مقترح بالذكاء الاصطناعي</span>'
+          : '';
+        return `
+          <div class="mod-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <div>
+              <strong>${D.esc(item.headword)}</strong>${aiBadge}
+              ${item.definitionAr ? `<div class="hint">${D.esc(item.definitionAr)}</div>` : ''}
+            </div>
+            <span class="badge ${meta.cls}">${meta.label}</span>
+          </div>`;
+      }).join('');
+    } catch {
+      box.innerHTML = '<p class="hint">تعذّر تحميل مساهماتك.</p>';
+    }
+  }
+
+  async function loadLeaderboard() {
+    const box = $('leaderboardList');
+    if (!box) return;
+    box.innerHTML = '<p class="hint">جاري التحميل...</p>';
+    try {
+      const res = await fetch(`${D.API_BASE_URL}/leaderboard`);
+      if (!res.ok) throw new Error();
+      const users = await res.json();
+      if (!users.length) {
+        box.innerHTML = '<p class="hint">لا توجد نقاط مسجّلة بعد.</p>';
+        return;
+      }
+      box.innerHTML = users.map((u, idx) => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px">
+          <div>
+            <strong>${idx + 1}. ${D.esc(u.username)}</strong>
+            <span class="badge plain">${ROLE_LABELS[u.role] || D.esc(u.role)}</span>
+          </div>
+          <strong style="color:var(--amber)">${u.points} نقطة</strong>
+        </div>`).join('');
+    } catch {
+      box.innerHTML = '<p class="hint">تعذّر تحميل لوحة المتصدرين.</p>';
+    }
+  }
+
+function openDrawer() {
     if ($('profileDrawer')) $('profileDrawer').hidden = false;
     if ($('drawerBackdrop')) $('drawerBackdrop').hidden = false;
     paintAuth();
+    loadMySubmissions();
+    loadLeaderboard();
     loadModQueue();
   }
 

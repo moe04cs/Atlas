@@ -49,7 +49,6 @@ window.AtlasData = (function () {
     examples
   });
 
-  // Fallback entries shown immediately while Render wakes up (or if offline)
   const FALLBACK_ENTRIES = [
     {
       id: 'hassa', entry_text: 'هَسّا', normalized: 'هسا',
@@ -158,7 +157,6 @@ window.AtlasData = (function () {
     }
   ];
 
-  // Live array mutated when API loads or user submits a new word
   const ENTRIES = [...FALLBACK_ENTRIES];
 
   const MEANINGS = [
@@ -213,13 +211,11 @@ window.AtlasData = (function () {
     return -1;
   }
 
-  /* ============ HELPERS ============ */
   const countriesOf = r => Object.keys(COUNTRIES).filter(c => COUNTRIES[c][1] === r);
   const regionsOf = s => [...new Set((s.countries || []).filter(c => COUNTRIES[c]).map(c => COUNTRIES[c][1]))];
   const entryRegions = e => RKEYS.filter(r => e.senses.some(s => regionsOf(s).includes(r)));
   const entryCount = n => (n === 0 ? 'لا مداخل' : n === 1 ? 'مدخل واحد' : n === 2 ? 'مدخلان' : n <= 10 ? n + ' مداخل' : n + ' مدخلاً');
 
-  /* ============ LIVE RENDER API INTEGRATION ============ */
   const CODE_ALIASES = {
     JO: 'JO', AMM: 'JO', SAL: 'JO',
     PS: 'PS', JER: 'PS',
@@ -281,6 +277,8 @@ window.AtlasData = (function () {
       entryId,
       entry_text,
       normalized: raw.normalizedText || norm(entry_text),
+      createdBy: raw.createdBy || null,
+      aiSuggested: raw.createdBy === 'ai_compare',
       root: '—',
       origin: raw.dialectNamesAr && raw.dialectNamesAr.length
         ? 'المدن المسجّلة: ' + raw.dialectNamesAr.join('، ')
@@ -303,8 +301,12 @@ window.AtlasData = (function () {
           for (const e of mapped) {
             const key = e.entryId != null ? e.entryId : e.id;
             const prev = byEntry.get(key);
-            if (prev) prev.senses.push(...e.senses);
-            else byEntry.set(key, e);
+            if (prev) {
+              prev.senses.push(...e.senses);
+              if (e.aiSuggested) prev.aiSuggested = true;
+            } else {
+              byEntry.set(key, e);
+            }
           }
           ENTRIES.length = 0;
           ENTRIES.push(...byEntry.values());
@@ -322,10 +324,14 @@ window.AtlasData = (function () {
       ? payload.countries
       : [payload.country];
 
+    const createdBy = payload.createdBy || 'community_user';
+
     const localEntry = {
       id: 'new-' + Date.now(),
       entry_text: payload.entry_text,
       normalized: norm(payload.entry_text),
+      createdBy,
+      aiSuggested: createdBy === 'ai_compare',
       root: 'قيد المراجعة',
       origin: 'مقترح من مستخدم — بانتظار اعتماد المشرف.',
       pending: true,
@@ -368,7 +374,8 @@ window.AtlasData = (function () {
           city: payload.city || null,
           tone: payload.tone,
           exampleText: payload.example || null,
-          msaTranslation: payload.msa || null
+          msaTranslation: payload.msa || null,
+          createdBy
         })
       });
 
