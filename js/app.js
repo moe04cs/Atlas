@@ -606,7 +606,7 @@
     }
   });
 
-  document.addEventListener('click', async ev => {
+document.addEventListener('click', async ev => {
     const emptyAiBtn = ev.target.closest('#pEmptyAiBtn');
     if (emptyAiBtn) {
       const word = $('pq') ? $('pq').value.trim() : '';
@@ -639,11 +639,21 @@
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const rows = await res.json();
+        const meaningAr = wcAiBtn.dataset.meaning || wcAiBtn.dataset.word || '';
         resBox.innerHTML = (Array.isArray(rows) ? rows : []).map(r => `
           <div style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <span class="badge">${D.esc(r.country || '')}</span>
               <strong style="font-size:1.1em;color:var(--amber)">${D.esc(r.word || '')}</strong>
+              <button type="button" class="btn" style="min-height:32px;padding:4px 10px;font-size:13px"
+                data-submit-ai-word
+                data-word="${D.esc(r.word || '')}"
+                data-code="${D.esc(r.countryCode || 'JO')}"
+                data-meaning="${D.esc(meaningAr)}"
+                data-example="${D.esc(r.example || '')}"
+                data-msa="${D.esc(r.msa || meaningAr)}">
+                + أضف للمراجعة
+              </button>
             </div>
             ${r.example ? `<p class="hint" style="margin-top:4px">«${D.esc(r.example)}»</p>` : ''}
           </div>
@@ -654,6 +664,42 @@
       } finally {
         wcAiBtn.disabled = false;
         wcAiBtn.textContent = 'توليد المقابلات بالذكاء الاصطناعي';
+      }
+      return;
+    }
+
+    const subAiBtn = ev.target.closest('[data-submit-ai-word]');
+    if (subAiBtn) {
+      if (!A.isLoggedIn()) {
+        openAuthModal('login');
+        toast('يرجى تسجيل الدخول لإضافة كلمة');
+        return;
+      }
+      const word = (subAiBtn.dataset.word || '').trim();
+      const code = D.COUNTRIES[subAiBtn.dataset.code] ? subAiBtn.dataset.code : 'JO';
+      if (!word) return;
+
+      subAiBtn.disabled = true;
+      subAiBtn.textContent = 'جاري الإرسال...';
+      try {
+        await D.submitNewEntry({
+          entry_text: word,
+          country: code,
+          countries: [code],
+          city: null,
+          tone: 'محايد',
+          gloss_ar: subAiBtn.dataset.meaning || word,
+          gloss_en: '',
+          example: subAiBtn.dataset.example || word,
+          msa: subAiBtn.dataset.msa || subAiBtn.dataset.meaning || word
+        });
+        subAiBtn.textContent = 'تم الإرسال ✓';
+        toast(`تم إرسال «${word}» للمراجعة`);
+      } catch (err) {
+        console.error('Submit AI compare word error:', err);
+        subAiBtn.disabled = false;
+        subAiBtn.textContent = '+ أضف للمراجعة';
+        toast('تعذّر إرسال الكلمة، حاول مجدداً');
       }
       return;
     }

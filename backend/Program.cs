@@ -389,11 +389,11 @@ app.MapPost("/api/ai/compare", async (AiCompareRequest req, IConfiguration cfg) 
         The user wants to know how the meaning "{{req.MeaningAr ?? req.Word}}" (original slang word: "{{req.Word}}") is said across different Arab countries/regions.
         Return ONLY valid JSON as an array of objects:
         [
-          { "country": "مصر", "word": "...", "example": "short dialect sentence" },
-          { "country": "بلاد الشام (الأردن/فلسطين/سوريا/لبنان)", "word": "...", "example": "short dialect sentence" },
-          { "country": "الخليج (السعودية/الكويت/الإمارات)", "word": "...", "example": "short dialect sentence" },
-          { "country": "العراق", "word": "...", "example": "short dialect sentence" },
-          { "country": "المغرب العربي (المغرب/الجزائر/تونس)", "word": "...", "example": "short dialect sentence" }
+          { "country": "مصر", "countryCode": "EG", "word": "...", "example": "short dialect sentence", "msa": "MSA translation of the example" },
+          { "country": "بلاد الشام", "countryCode": "JO", "word": "...", "example": "short dialect sentence", "msa": "MSA translation of the example" },
+          { "country": "الخليج", "countryCode": "SA", "word": "...", "example": "short dialect sentence", "msa": "MSA translation of the example" },
+          { "country": "العراق", "countryCode": "IQ", "word": "...", "example": "short dialect sentence", "msa": "MSA translation of the example" },
+          { "country": "المغرب العربي", "countryCode": "MA", "word": "...", "example": "short dialect sentence", "msa": "MSA translation of the example" }
         ]
         """;
     return await CallGeminiJsonAsync(prompt, cfg, "[]");
