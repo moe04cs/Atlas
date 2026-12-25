@@ -212,7 +212,12 @@ app.MapPost("/api/auth/login", async (LoginRequest req, AuthQueries auth) =>
     if (string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrWhiteSpace(req.Password))
         return Results.BadRequest(new { error = "يرجى إدخال البريد الإلكتروني وكلمة المرور." });
 
-    var user = await auth.LoginAsync(req);
+    var (user, requiresVerification) = await auth.LoginAsync(req);
+    if (requiresVerification)
+        return Results.Json(
+            new { error = "يرجى تأكيد بريدك الإلكتروني أولاً.", requiresVerification = true, email = req.Email.Trim().ToLowerInvariant() },
+            statusCode: 403
+        );
     if (user is null)
         return Results.Unauthorized();
 

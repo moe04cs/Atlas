@@ -107,13 +107,13 @@ public class AuthQueries
         return updated is null ? null : code;
     }
 
-    public async Task<UserDto?> LoginAsync(LoginRequest req)
+    public async Task<(UserDto? User, bool RequiresVerification)> LoginAsync(LoginRequest req)
     {
         await using var conn = await _dbFactory.CreateOpenConnectionAsync();
 
         var email = req.Email.Trim().ToLowerInvariant();
         const string sql = """
-            SELECT user_id, username, email, password_hash, role, points, theme_pref, is_banned
+            SELECT user_id, username, email, password_hash, role, points, theme_pref, is_banned, is_verified
             FROM users
             WHERE LOWER(email) = @email;
             """;
@@ -122,21 +122,24 @@ public class AuthQueries
         cmd.Parameters.AddWithValue("email", email);
 
         await using var reader = await cmd.ExecuteReaderAsync();
-        if (!await reader.ReadAsync()) return null;
+        if (!await reader.ReadAsync()) return (null, false);
 
-        if (reader.GetBoolean(7)) return null;
+        if (reader.GetBoolean(7)) return (null, false);
 
         var hash = reader.GetString(3);
-        if (!BCrypt.Net.BCrypt.Verify(req.Password, hash)) return null;
+        if (!BCrypt.Net.BCrypt.Verify(req.Password, hash)) return (null, false);
 
-        return new UserDto(
+        if (!reader.GetBoolean(8))
+            return (null, true);
+
+        return (new UserDto(
             UserId: reader.GetInt32(0),
             Username: reader.GetString(1),
             Email: reader.GetString(2),
             Role: reader.GetString(4),
             Points: reader.GetInt32(5),
             ThemePref: reader.GetString(6)
-        );
+        ), false);
     }
 
     public async Task<UserDto?> GetByIdAsync(int userId)
