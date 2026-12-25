@@ -2,7 +2,7 @@
  * Application controller:
  * - Owns central state (filters, map drill-down, open entry, focus, Command Palette, Explore/Compare/Quiz)
  * - Coordinates AtlasData, AtlasMap, and AtlasUI
- * - Handles all user events, keyboard shortcuts, forms, theme toggle, and Render API startup fetch
+ * - Handles all user events, keyboard shortcuts, forms, theme toggle, AI helpers, and Render API startup fetch
  */
 (function () {
   'use strict';
@@ -12,6 +12,8 @@
   const M = window.AtlasMap;
   const U = window.AtlasUI;
   const $ = id => document.getElementById(id);
+
+  const AI_API_BASE = (D && D.API_BASE_URL) || 'https://arabic-atlas.onrender.com/api';
 
   /* ============ STATE ============ */
   const state = {
@@ -171,29 +173,38 @@
   }
 
   function renderPalette() {
-    if (!$('pq') || !$('pList')) return;
-    const q = D.norm($('pq').value);
-    pHits = D.ENTRIES
-      .map(e => ({ e, r: D.rank(e, q) }))
-      .filter(x => x.r >= 0)
-      .sort((a, b) => a.r - b.r)
-      .slice(0, 50)
-      .map(x => x.e);
-    pSel = 0;
-    $('pList').innerHTML = pHits.length
-      ? pHits.map((e, i) => `...`).join('')
-      : `<li class="hint" style="display:grid;gap:8px;padding:12px">
-          <span>لا نتائج لـ «${D.esc($('pq').value.trim())}».</span>
-          <button type="button" class="btn primary" data-ai-suggest="${D.esc($('pq').value.trim())}">
-            أضفها سريعاً بالذكاء الاصطناعي
-          </button>
-        </li>`;
+    if (!$('pList') || !$('pq')) return;
+    const rawQ = $('pq').value.trim();
+    const q = D.norm(rawQ);
+    pHits = (q
+      ? D.ENTRIES.map(e => ({ e, r: D.rank(e, q) })).filter(x => x.r >= 0).sort((a, b) => a.r - b.r).map(x => x.e)
+      : D.ENTRIES
+    ).slice(0, 40);
+
+    if (!pHits.length) {
+      $('pList').innerHTML = `<li class="empty" style="margin:8px;padding:18px">
+        <p class="hint" style="margin-bottom:10px">لا توجد نتائج لـ «${D.esc(rawQ)}».</p>
+        <button type="button" class="btn primary" id="pEmptyAiBtn">
+          أضف «${D.esc(rawQ)}» بالذكاء الاصطناعي
+        </button>
+      </li>`;
+      if ($('pCard')) $('pCard').innerHTML = '';
+      return;
+    }
+
+    $('pList').innerHTML = pHits.map((e, i) => `
+      <li>
+        <button type="button" data-i="${i}" aria-current="${i === 0}">
+          <strong>${D.hl(e.entry_text, q)}</strong>
+          <span>${D.esc((e.senses[0] && e.senses[0].gloss_ar) || '—')}</span>
+        </button>
+      </li>`).join('');
     previewPalette(0);
   }
 
   const isArabicText = str => /[\u0600-\u06FF]/.test(str || '');
 
-function previewPalette(i) {
+  function previewPalette(i) {
     if (!$('pList') || !$('pCard')) return;
     pSel = i;
     $('pList').querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-current', n === i));
@@ -238,7 +249,6 @@ function previewPalette(i) {
       </div>
     </article>`;
   }
-
 
   function openPalette() {
     if (!$('palette') || !$('pq')) return;
@@ -322,6 +332,7 @@ function previewPalette(i) {
     if (!$('newWordForm') || !$('suggestNew')) return;
     $('newWordForm').reset();
     if ($('nwErr')) $('nwErr').hidden = true;
+    if ($('nwAiHint')) $('nwAiHint').hidden = true;
 
     nwSelectedCountries = [];
     renderNwCountryPills();
@@ -465,6 +476,7 @@ function previewPalette(i) {
       if (counter) counter.textContent = `${next + 1} / ${slides.length}`;
       return;
     }
+
     const cityBtn = ev.target.closest('[data-cities-toggle]');
     if (cityBtn) {
       const restEl = cityBtn.parentElement.querySelector('.cities-rest');
@@ -511,13 +523,13 @@ function previewPalette(i) {
       return;
     }
 
-const cmpWordBtn = ev.target.closest('[data-compare-word]');
+    const cmpWordBtn = ev.target.closest('[data-compare-word]');
     if (cmpWordBtn) {
       openWordCompareModal(cmpWordBtn.dataset.compareWord);
       return;
     }
 
-const reportBtn = ev.target.closest('[data-report]');
+    const reportBtn = ev.target.closest('[data-report]');
     if (reportBtn) {
       if (!A.isLoggedIn()) {
         openAuthModal('login');
@@ -594,34 +606,57 @@ const reportBtn = ev.target.closest('[data-report]');
       state.limit += 100;
       render();
     }
-    
   });
-function openWordCompareModal(id) {
-    const e = D.ENTRIES.find(x => x.id === id);
-    if (!e || !$('wordCompareDialog') || !$('wcBody')) return;
-    $('wcTitle').textContent = `كيف تُقال «${e.entry_text}» في باقي الدول؟`;
 
-    const eq = Object.entries(e.equiv || {});
-    if (eq.length) {
-      $('wcBody').innerHTML = `
-        <div style="display:grid;gap:8px">
-          ${eq.map(([region, word]) => `
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px">
-              <span class="badge">${D.REGIONS[region] || D.esc(region)}</span>
-              <strong style="font-size:1.1em">${D.esc(word)}</strong>
-            </div>
-          `).join('')}
-        </div>`;
-    } else {
-      $('wcBody').innerHTML = `
-        <p class="hint">لا توجد مقابلات مسجّلة لهذه الكلمة في قاعدة البيانات بعد.</p>
-        <button type="button" class="btn primary" id="wcAiFill" data-word="${D.esc(e.entry_text)}" style="margin-top:8px">
-          توليد المقابلات بالذكاء الاصطناعي
-        </button>
-        <div id="wcAiResults" style="margin-top:12px"></div>`;
+  document.addEventListener('click', async ev => {
+    const emptyAiBtn = ev.target.closest('#pEmptyAiBtn');
+    if (emptyAiBtn) {
+      const word = $('pq') ? $('pq').value.trim() : '';
+      $('palette').close();
+      openNewWordModal();
+      if (word && $('nwWord')) {
+        $('nwWord').value = word;
+        runAiAutoFill(word);
+      }
+      return;
     }
-    $('wordCompareDialog').showModal();
-  }
+
+    const wcAiBtn = ev.target.closest('#wcAiFill');
+    if (wcAiBtn) {
+      const resBox = $('wcAiResults');
+      wcAiBtn.disabled = true;
+      wcAiBtn.textContent = 'جاري التوليد...';
+      try {
+        const res = await fetch(`${AI_API_BASE}/ai/compare`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            word: wcAiBtn.dataset.word,
+            meaningAr: wcAiBtn.dataset.meaning
+          })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rows = await res.json();
+        resBox.innerHTML = (Array.isArray(rows) ? rows : []).map(r => `
+          <div style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <span class="badge">${D.esc(r.country || '')}</span>
+              <strong style="font-size:1.1em;color:var(--amber)">${D.esc(r.word || '')}</strong>
+            </div>
+            ${r.example ? `<p class="hint" style="margin-top:4px">«${D.esc(r.example)}»</p>` : ''}
+          </div>
+        `).join('');
+      } catch (err) {
+        console.error('AI compare error:', err);
+        resBox.innerHTML = '<p class="error">تعذّر التوليد بالذكاء الاصطناعي. تأكد من إعداد GEMINI_API_KEY على الخادم.</p>';
+      } finally {
+        wcAiBtn.disabled = false;
+        wcAiBtn.textContent = 'توليد المقابلات بالذكاء الاصطناعي';
+      }
+      return;
+    }
+  });
+
   // Hero clicks
   if ($('hero')) {
     $('hero').addEventListener('click', ev => {
@@ -674,6 +709,7 @@ function openWordCompareModal(id) {
       renderNwCountryPills();
     });
   }
+
   if ($('newWordForm')) {
     $('newWordForm').addEventListener('submit', async ev => {
       ev.preventDefault();
@@ -713,7 +749,7 @@ function openWordCompareModal(id) {
   }
 
   if ($('sType')) $('sType').addEventListener('change', syncSugType);
-if ($('sugForm')) {
+  if ($('sugForm')) {
     $('sugForm').addEventListener('submit', async ev => {
       ev.preventDefault();
       const type = $('sType').value;
@@ -777,6 +813,7 @@ if ($('sugForm')) {
       toast('تم إرسال اقتراحك للمراجعة، شكراً لك');
     });
   }
+
   let reportForId = null;
 
   function openReportModal(entryId) {
@@ -824,6 +861,7 @@ if ($('sugForm')) {
       }
     });
   }
+
   // Keyboard shortcuts
   document.addEventListener('keydown', ev => {
     const el = ev.target;
@@ -1036,48 +1074,85 @@ if ($('sugForm')) {
       }
     });
   }
-async function runAiAutoFill(word) {
+
+  /* ============ AI HELPERS ============ */
+  async function runAiAutoFill(word) {
     const clean = (word || '').trim();
     if (!clean) {
-      $('nwErr').textContent = 'اكتب الكلمة أولاً قبل استخدام الذكاء الاصطناعي.';
-      $('nwErr').hidden = false;
+      if ($('nwErr')) {
+        $('nwErr').textContent = 'اكتب الكلمة أولاً قبل استخدام الذكاء الاصطناعي.';
+        $('nwErr').hidden = false;
+      }
       return;
     }
     const btn = $('nwAiFill');
     if (btn) { btn.disabled = true; btn.textContent = 'جاري التوليد...'; }
-    $('nwErr').hidden = true;
+    if ($('nwErr')) $('nwErr').hidden = true;
 
     try {
-      const res = await fetch(`${D.API_BASE_URL}/ai/autofill`, {
+      const res = await fetch(`${AI_API_BASE}/ai/autofill`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ word: clean })
       });
-      if (!res.ok) throw new Error('AI failed');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
 
-      if (data.gloss_ar) $('nwGlossAr').value = data.gloss_ar;
+      if (data.gloss_ar && $('nwGlossAr')) $('nwGlossAr').value = data.gloss_ar;
       if (data.gloss_en && $('nwGlossEn')) $('nwGlossEn').value = data.gloss_en;
-      if (data.example) $('nwExample').value = data.example;
-      if (data.msa) $('nwMsa').value = data.msa;
-      if (data.tone && D.TONES.includes(data.tone)) $('nwTone').value = data.tone;
+      if (data.example && $('nwExample')) $('nwExample').value = data.example;
+      if (data.msa && $('nwMsa')) $('nwMsa').value = data.msa;
+      if (data.tone && $('nwTone') && D.TONES.includes(data.tone)) $('nwTone').value = data.tone;
       if (Array.isArray(data.countries)) {
         nwSelectedCountries = data.countries.filter(c => D.COUNTRIES[c]);
         renderNwCountryPills();
       }
       if ($('nwAiHint')) $('nwAiHint').hidden = false;
       toast('تمت تعبئة الحقول — راجعها ثم اضغط إرسال للمراجعة');
-    } catch {
-      $('nwErr').textContent = 'تعذّر التوليد بالذكاء الاصطناعي، يمكنك التعبئة يدوياً.';
-      $('nwErr').hidden = false;
+    } catch (err) {
+      console.error('AI autofill error:', err);
+      if ($('nwErr')) {
+        $('nwErr').textContent = 'تعذّر التوليد بالذكاء الاصطناعي. تأكد من إعداد GEMINI_API_KEY على الخادم.';
+        $('nwErr').hidden = false;
+      }
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = 'تعبئة بالذكاء الاصطناعي'; }
     }
   }
 
+  function openWordCompareModal(id) {
+    const e = D.ENTRIES.find(x => x.id === id);
+    if (!e || !$('wordCompareDialog') || !$('wcBody')) return;
+    const sense = (e.senses && e.senses[senseIndex(e)]) || e.senses[0] || {};
+    const msaMeaning = (sense.gloss_ar && sense.gloss_ar !== '—') ? sense.gloss_ar : e.entry_text;
+
+    $('wcTitle').textContent = `كيف يُقال «${msaMeaning}» في باقي الدول؟`;
+
+    const eq = Object.entries(e.equiv || {});
+    $('wcBody').innerHTML = `
+      ${eq.length ? `
+        <div style="display:grid;gap:8px;margin-bottom:14px">
+          ${eq.map(([region, word]) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px">
+              <span class="badge">${D.REGIONS[region] || D.esc(region)}</span>
+              <strong style="font-size:1.1em">${D.esc(word)}</strong>
+            </div>
+          `).join('')}
+        </div>` : `<p class="hint" style="margin-bottom:10px">لا توجد مقابلات مسجّلة في قاعدة البيانات بعد.</p>`}
+      <button type="button" class="btn primary" id="wcAiFill"
+        data-word="${D.esc(e.entry_text)}"
+        data-meaning="${D.esc(msaMeaning)}">
+        توليد المقابلات بالذكاء الاصطناعي
+      </button>
+      <div id="wcAiResults" style="display:grid;gap:8px;margin-top:12px"></div>`;
+
+    $('wordCompareDialog').showModal();
+  }
+
   if ($('nwAiFill')) {
     $('nwAiFill').addEventListener('click', () => runAiAutoFill($('nwWord').value));
   }
+
   /* ============ STARTUP ============ */
   paintTheme();
   paintAuth();
@@ -1096,7 +1171,6 @@ async function runAiAutoFill(word) {
   U.renderWod();
   render();
 
-  // Fetch live data from Render API in background and re-render when ready
   D.loadFromApi().then(loaded => {
     if (loaded) {
       U.renderHero(hero);
@@ -1105,5 +1179,4 @@ async function runAiAutoFill(word) {
       toast('تم تحميل البيانات الحية من الخادم');
     }
   });
-  
 })();

@@ -57,3 +57,4 @@ public record VoteRequest(int Vote);
 public record ReportRequest(string Reason);
 public record AiWordRequest(string Word);
 public record AiReviewRequest(string Headword, string? DefinitionAr, string? ExampleText, string? Reason = null);
+public record AiCompareRequest(string Word, string? MeaningAr = null);

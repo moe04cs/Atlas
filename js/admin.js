@@ -6,6 +6,15 @@
   let allUsers = [];
   const entriesCache = new Map();
 
+  const COUNTRY_MAP = window.AtlasData ? window.AtlasData.COUNTRIES : {
+    JO: ['الأردن'], PS: ['فلسطين'], LB: ['لبنان'], SY: ['سوريا'],
+    EG: ['مصر'], SA: ['السعودية'], KW: ['الكويت'], BH: ['البحرين'],
+    QA: ['قطر'], AE: ['الإمارات'], OM: ['عُمان'], MA: ['المغرب'],
+    DZ: ['الجزائر'], TN: ['تونس'], LY: ['ليبيا'], IQ: ['العراق']
+  };
+
+  let editSelectedCountries = [];
+
   let toastTimer;
   function toast(msg) {
     const t = $('toast');
@@ -18,6 +27,44 @@
 
   function esc(s) {
     return String(s || '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  }
+
+  function renderEditCountryPills() {
+    const box = $('editCountryPills');
+    if (!box) return;
+    box.innerHTML = editSelectedCountries.map(code => {
+      const name = COUNTRY_MAP[code] ? COUNTRY_MAP[code][0] : code;
+      return `<button type="button" class="opt" data-rm-edit-country="${code}" title="إزالة ${name}" style="display:inline-flex;align-items:center;gap:6px">
+        <span>${name}</span><span aria-hidden="true">×</span>
+      </button>`;
+    }).join('');
+  }
+
+  function initEditCountryPicker(initialCodes = []) {
+    editSelectedCountries = [...new Set(initialCodes.map(c => String(c).toUpperCase()).filter(c => COUNTRY_MAP[c]))];
+    const sel = $('editCountryAdd');
+    if (sel) {
+      sel.innerHTML = '<option value="">اختر دولة لإضافتها...</option>' +
+        Object.entries(COUNTRY_MAP).map(([c, [n]]) => `<option value="${c}">${n}</option>`).join('');
+      sel.onchange = () => {
+        const code = sel.value;
+        if (code && !editSelectedCountries.includes(code)) {
+          editSelectedCountries.push(code);
+          renderEditCountryPills();
+        }
+        sel.value = '';
+      };
+    }
+    const box = $('editCountryPills');
+    if (box) {
+      box.onclick = ev => {
+        const btn = ev.target.closest('[data-rm-edit-country]');
+        if (!btn) return;
+        editSelectedCountries = editSelectedCountries.filter(c => c !== btn.dataset.rmEditCountry);
+        renderEditCountryPills();
+      };
+    }
+    renderEditCountryPills();
   }
 
   // Tab switching
@@ -52,6 +99,8 @@
       items.forEach(item => {
         const row = document.createElement('div');
         row.className = 'mod-item';
+        row.style.flexDirection = 'column';
+        row.style.alignItems = 'stretch';
         row.innerHTML = `
           <div style="display:grid;gap:4px;text-align:start;width:100%">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -65,10 +114,19 @@
             ${item.msaTranslation ? `<div class="hint"><b>الفصحى:</b> ${esc(item.msaTranslation)}</div>` : ''}
             <div class="hint">أُرسل بواسطة: ${esc(item.submittedByUsername || 'مستخدم')}</div>
           </div>
-          <div class="mod-actions" style="margin-top:8px">
+          <div class="mod-actions" style="margin-top:8px;flex-wrap:wrap">
             <button type="button" class="btn primary" data-approve="${item.entryId}">قبول</button>
             <button type="button" class="btn" data-reject="${item.entryId}">رفض</button>
+            <button type="button" class="btn"
+              data-ai-review
+              data-headword="${esc(item.headword)}"
+              data-def="${esc(item.definitionAr || '')}"
+              data-ex="${esc(item.exampleText || '')}"
+              data-reason="">
+              فحص بالذكاء الاصطناعي
+            </button>
           </div>
+          <div class="ai-review-result hint" style="margin-top:6px" hidden></div>
         `;
         list.appendChild(row);
       });
@@ -104,6 +162,7 @@
     $('editExample').value = item.exampleText || '';
     $('editMsa').value = item.msaTranslation || '';
     $('editErr').hidden = true;
+    initEditCountryPicker(item.dialectCodes || []);
     $('editEntryDialog').showModal();
   }
 
@@ -212,7 +271,8 @@
             glossEn: $('editGlossEn').value.trim() || null,
             tone: $('editTone').value,
             exampleText: $('editExample').value.trim() || null,
-            msaTranslation: $('editMsa').value.trim() || null
+            msaTranslation: $('editMsa').value.trim() || null,
+            dialectCodes: [...editSelectedCountries]
           })
         });
         if (!res.ok) {
@@ -249,6 +309,8 @@
         const badgeText = isSuggestion ? 'اقتراح تعديل / مثال' : 'بلاغ';
         const row = document.createElement('div');
         row.className = 'mod-item';
+        row.style.flexDirection = 'column';
+        row.style.alignItems = 'stretch';
         row.innerHTML = `
           <div style="display:grid;gap:4px;text-align:start;width:100%">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -258,11 +320,20 @@
             <div style="white-space:pre-line">${esc(item.reason)}</div>
             <div class="hint">بواسطة: ${esc(item.reportedBy || 'مستخدم')}</div>
           </div>
-          <div class="mod-actions" style="margin-top:8px">
+          <div class="mod-actions" style="margin-top:8px;flex-wrap:wrap">
             <button type="button" class="btn" data-rep-edit="${esc(item.headword)}" data-rep-entry="${item.entryId}">تعديل الكلمة</button>
             <button type="button" class="btn primary" data-rep-status="RESOLVED" data-rep-id="${item.reportId}">تم الحل</button>
             <button type="button" class="btn" data-rep-status="DISMISSED" data-rep-id="${item.reportId}">تجاهل</button>
+            <button type="button" class="btn"
+              data-ai-review
+              data-headword="${esc(item.headword)}"
+              data-def=""
+              data-ex=""
+              data-reason="${esc(item.reason || '')}">
+              فحص بالذكاء الاصطناعي
+            </button>
           </div>
+          <div class="ai-review-result hint" style="margin-top:6px" hidden></div>
         `;
         list.appendChild(row);
       });
@@ -387,75 +458,12 @@
     });
   }
 
-  async function init() {
-    await A.refreshMe();
-    const u = A.getUser();
-    if (!u || (u.role !== 'MODERATOR' && u.role !== 'ADMIN')) {
-      $('accessDenied').hidden = false;
-      return;
-    }
-    $('dashContent').hidden = false;
-    loadPending();
-    loadReports();
-
-    if (u.role === 'ADMIN') {
-      $('usersTabBtn').hidden = false;
-      $('statUsersCard').hidden = false;
-      $('statModsCard').hidden = false;
-      $('statBannedCard').hidden = false;
-      loadUsers(u.userId);
-    }
-  }
-const COUNTRY_MAP = window.AtlasData ? window.AtlasData.COUNTRIES : {
-    JO: ['الأردن'], PS: ['فلسطين'], LB: ['لبنان'], SY: ['سوريا'],
-    EG: ['مصر'], SA: ['السعودية'], KW: ['الكويت'], BH: ['البحرين'],
-    QA: ['قطر'], AE: ['الإمارات'], OM: ['عُمان'], MA: ['المغرب'],
-    DZ: ['الجزائر'], TN: ['تونس'], LY: ['ليبيا'], IQ: ['العراق']
-  };
-
-  let editSelectedCountries = [];
-
-  function renderEditCountryPills() {
-    const box = document.getElementById('editCountryPills');
-    if (!box) return;
-    box.innerHTML = editSelectedCountries.map(code => {
-      const name = COUNTRY_MAP[code] ? COUNTRY_MAP[code][0] : code;
-      return `<button type="button" class="opt" data-rm-edit-country="${code}" title="إزالة ${name}" style="display:inline-flex;align-items:center;gap:6px">
-        <span>${name}</span><span aria-hidden="true">×</span>
-      </button>`;
-    }).join('');
-  }
-
-  function initEditCountryPicker(initialCodes = []) {
-    editSelectedCountries = [...new Set(initialCodes.map(c => String(c).toUpperCase()).filter(c => COUNTRY_MAP[c]))];
-    const sel = document.getElementById('editCountryAdd');
-    if (sel) {
-      sel.innerHTML = '<option value="">اختر دولة لإضافتها...</option>' +
-        Object.entries(COUNTRY_MAP).map(([c, [n]]) => `<option value="${c}">${n}</option>`).join('');
-      sel.onchange = () => {
-        const code = sel.value;
-        if (code && !editSelectedCountries.includes(code)) {
-          editSelectedCountries.push(code);
-          renderEditCountryPills();
-        }
-        sel.value = '';
-      };
-    }
-    const box = document.getElementById('editCountryPills');
-    if (box) {
-      box.onclick = ev => {
-        const btn = ev.target.closest('[data-rm-edit-country]');
-        if (!btn) return;
-        editSelectedCountries = editSelectedCountries.filter(c => c !== btn.dataset.rmEditCountry);
-        renderEditCountryPills();
-      };
-    }
-    renderEditCountryPills();
-  }
+  /* ============ 5. AI REVIEW BUTTON HANDLER ============ */
   document.addEventListener('click', async ev => {
     const btn = ev.target.closest('[data-ai-review]');
     if (!btn) return;
-    const resultBox = btn.parentElement.querySelector('.ai-review-result');
+    const itemBox = btn.closest('.mod-item');
+    const resultBox = itemBox ? itemBox.querySelector('.ai-review-result') : null;
     btn.disabled = true;
     const prevText = btn.textContent;
     btn.textContent = 'جاري الفحص...';
@@ -487,5 +495,26 @@ const COUNTRY_MAP = window.AtlasData ? window.AtlasData.COUNTRIES : {
       btn.textContent = prevText;
     }
   });
+
+  async function init() {
+    await A.refreshMe();
+    const u = A.getUser();
+    if (!u || (u.role !== 'MODERATOR' && u.role !== 'ADMIN')) {
+      $('accessDenied').hidden = false;
+      return;
+    }
+    $('dashContent').hidden = false;
+    loadPending();
+    loadReports();
+
+    if (u.role === 'ADMIN') {
+      $('usersTabBtn').hidden = false;
+      $('statUsersCard').hidden = false;
+      $('statModsCard').hidden = false;
+      $('statBannedCard').hidden = false;
+      loadUsers(u.userId);
+    }
+  }
+
   init();
 })();

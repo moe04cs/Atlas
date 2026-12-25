@@ -2,7 +2,7 @@
  * Pure rendering functions for:
  * 1. Hero slides & Word of the Day
  * 2. Filter dropdown & active filter pills
- * 3. Expandable Entry Cards (with sense tabs & examples)
+ * 3. Expandable Entry Cards (with sense tabs & examples carousel)
  * 4. Blurred Spotlight Search list + Windows-like hover preview card
  * 5. Explore & Compare modal (Side-by-side Dialect Compare + Interactive Quiz)
  */
@@ -137,7 +137,6 @@ window.AtlasUI = (function () {
   }
 
   /* ---- 3. ENTRY CARDS ---- */
-/* ---- 3. ENTRY CARDS ---- */
   function senseHTML(e, i, state) {
     const s = (e.senses || [])[i];
     if (!s) return '';
@@ -220,6 +219,9 @@ window.AtlasUI = (function () {
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </button>
         ${open ? `<div class="card-body">
+          <div style="display:flex;justify-content:flex-end;margin-top:10px">
+            <button type="button" class="btn" data-compare-word="${e.id}">قارن في الدول</button>
+          </div>
           <dl class="meta">
             ${e.normalized && e.normalized !== '—' ? `<dt>الصيغة المعيارية</dt><dd>${D.esc(e.normalized)}</dd>` : ''}
             ${e.root && e.root !== '—' ? `<dt>الجذر</dt><dd>${D.esc(e.root)}</dd>` : ''}
@@ -243,10 +245,6 @@ window.AtlasUI = (function () {
               </button>
             </div>
             <button type="button" class="btn" data-suggest="${e.id}">اقترح تعديلاً أو أضف مثالاً</button>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn" data-compare-word="${e.id}">قارن في الدول</button>
-              <button type="button" class="btn" data-suggest="${e.id}">اقترح تعديلاً أو أضف مثالاً</button>
-            </div>
           </div>
         </div>` : ''}
       </article>`;
@@ -374,7 +372,6 @@ window.AtlasUI = (function () {
       return;
     }
 
-    // Quiz tab — Step 1: Choose dialect before playing
     if (!exploreState.quizStarted) {
       body.innerHTML = `
         <div class="quiz-box">
@@ -391,7 +388,6 @@ window.AtlasUI = (function () {
       return;
     }
 
-    // Quiz tab — Step 2: Active question
     const q = exploreState.quiz;
     body.innerHTML = `
       <div class="quiz-box">

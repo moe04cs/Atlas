@@ -366,4 +366,44 @@ app.MapPost("/api/ai/review", async (AiReviewRequest req, IConfiguration cfg) =>
 
     return Results.Content(text ?? "{}", "application/json");
 }).RequireAuthorization();
+// POST /api/ai/compare -> compares how a word/MSA meaning is said across Arab countries
+app.MapPost("/api/ai/compare", async (AiCompareRequest req, IConfiguration cfg) =>
+{
+    var apiKey = cfg["GEMINI_API_KEY"] ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+    if (string.IsNullOrWhiteSpace(apiKey))
+        return Results.Problem("GEMINI_API_KEY is not configured.", statusCode: 500);
+
+    var prompt = $$"""
+        You are an expert Arabic dialects lexicographer.
+        The user wants to know how the meaning "{{req.MeaningAr ?? req.Word}}" (original slang word: "{{req.Word}}") is said across different Arab countries/regions.
+        Return ONLY valid JSON as an array of objects:
+        [
+          { "country": "مصر", "word": "...", "example": "short dialect sentence" },
+          { "country": "بلاد الشام (الأردن/فلسطين/سوريا/لبنان)", "word": "...", "example": "short dialect sentence" },
+          { "country": "الخليج (السعودية/الكويت/الإمارات)", "word": "...", "example": "short dialect sentence" },
+          { "country": "العراق", "word": "...", "example": "short dialect sentence" },
+          { "country": "المغرب العربي (المغرب/الجزائر/تونس)", "word": "...", "example": "short dialect sentence" }
+        ]
+        """;
+
+    using var http = new HttpClient();
+    var url = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={apiKey}";
+    var body = new
+    {
+        contents = new[] { new { parts = new[] { new { text = prompt } } } },
+        generationConfig = new { responseMimeType = "application/json" }
+    };
+
+    var res = await http.PostAsJsonAsync(url, body);
+    if (!res.IsSuccessStatusCode)
+        return Results.StatusCode((int)res.StatusCode);
+
+    var json = await res.Content.ReadFromJsonAsync<JsonElement>();
+    var text = json.GetProperty("candidates")[0]
+                   .GetProperty("content")
+                   .GetProperty("parts")[0]
+                   .GetProperty("text").GetString();
+
+    return Results.Content(text ?? "[]", "application/json");
+});
 app.Run();
