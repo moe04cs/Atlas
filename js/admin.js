@@ -5,6 +5,7 @@
   const $ = id => document.getElementById(id);
   let allUsers = [];
   let allPending = [];
+  let currentUserRole = null;
   const entriesCache = new Map();
 
   const COUNTRY_MAP = window.AtlasData ? window.AtlasData.COUNTRIES : {
@@ -195,8 +196,72 @@
   if ($('pendingSearch')) $('pendingSearch').addEventListener('input', renderPending);
   if ($('pendingUserFilter')) $('pendingUserFilter').addEventListener('input', renderPending);
 
-  /* ============ 2. MANAGE / EDIT / DELETE ENTRIES ============ */
-function openEditModal(item) {
+  /* ============ 2. MANAGE / EDIT / DELETE ENTRIES & SENSES ============ */
+  function extractSenses(item) {
+    if (Array.isArray(item.senses)) return item.senses;
+    if (item.sensesJson) {
+      try {
+        const parsed = typeof item.sensesJson === 'string' ? JSON.parse(item.sensesJson) : item.sensesJson;
+        if (Array.isArray(parsed)) return parsed;
+      } catch (e) {}
+    }
+    return [];
+  }
+
+  async function renderEditSenses(item) {
+    const box = $('editSensesList');
+    if (!box) return;
+    box.innerHTML = '<p class="hint">جارٍ تحميل المعاني...</p>';
+
+    let senses = extractSenses(item);
+    if (!senses.length && item.entryId) {
+      try {
+        const res = await A.authFetch(`/entries/${item.entryId}`);
+        if (res.ok) {
+          const detail = await res.json();
+          senses = extractSenses(detail);
+        }
+      } catch (e) {}
+    }
+
+    if (!senses.length) {
+      box.innerHTML = '<p class="hint">لا توجد معانٍ إضافية معروضة لهذه الكلمة.</p>';
+      return;
+    }
+
+    box.innerHTML = '';
+    senses.forEach((s, idx) => {
+      const senseId = s.senseId ?? s.sense_id;
+      const def = s.definitionAr ?? s.definition_ar ?? '';
+      const row = document.createElement('div');
+      row.className = 'mod-item';
+      row.innerHTML = `
+        <div class="mod-item-body">
+          <strong>${idx + 1}. ${esc(def || 'معنى بدون نص')}</strong>
+          ${senseId ? `<span class="hint"> (#${esc(senseId)})</span>` : ''}
+        </div>
+        <div class="mod-actions">
+          ${senseId ? `<button type="button" class="btn btn-danger-text" data-delete-sense="${senseId}">حذف معنى</button>` : ''}
+        </div>
+      `;
+      box.appendChild(row);
+    });
+
+    box.querySelectorAll('[data-delete-sense]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const senseId = btn.dataset.deleteSense;
+        if (!confirm('هل أنت متأكد من حذف هذا المعنى المكرر فقط؟')) return;
+        const r = await A.authFetch(`/mod/senses/${senseId}`, { method: 'DELETE' });
+        if (!r.ok) return toast('تعذّر حذف المعنى');
+        toast('تم حذف المعنى');
+        btn.closest('.mod-item').remove();
+        loadPending();
+        searchEntries($('entrySearch') ? $('entrySearch').value : '');
+      });
+    });
+  }
+
+  function openEditModal(item) {
     if (!$('editEntryDialog')) {
       toast('تعذّر فتح نافذة التعديل');
       return;
@@ -230,6 +295,7 @@ function openEditModal(item) {
     $('editMsa').value = firstMsa;
     $('editErr').hidden = true;
     initEditCountryPicker(item.dialectCodes || (item.dialectCode ? [item.dialectCode] : []));
+    renderEditSenses(item);
     $('editEntryDialog').showModal();
 
     if ($('newExCountry')) {
@@ -239,6 +305,21 @@ function openEditModal(item) {
     }
     if ($('addExampleForm')) $('addExampleForm').reset();
     if ($('newExErr')) $('newExErr').hidden = true;
+  }
+
+  async function deleteEntryWithReport(entryId, word, reportId) {
+    if (!confirm(`هل أنت متأكد من حذف الكلمة «${word}» نهائياً؟`)) return;
+    const r = await A.authFetch(`/mod/entries/${entryId}`, { method: 'DELETE' });
+    if (!r.ok) {
+      return toast(r.status === 403 ? 'حذف الكلمة يتطلب صلاحية مدير' : 'تعذّر حذف الكلمة');
+    }
+    if (reportId) {
+      await A.authFetch(`/mod/reports/${reportId}?status=RESOLVED`, { method: 'PUT' });
+      loadReports();
+    }
+    toast(`تم حذف «${word}»`);
+    loadPending();
+    searchEntries($('entrySearch') ? $('entrySearch').value : '');
   }
 
   async function searchEntries(query) {
@@ -280,7 +361,7 @@ function openEditModal(item) {
           </div>
           <div class="mod-actions">
             <button type="button" class="btn" data-edit-entry="${item.entryId}">تعديل</button>
-            <button type="button" class="btn btn-danger-text" data-delete-entry="${item.entryId}" data-word="${esc(item.headword)}">حذف</button>
+            <button type="button" class="btn btn-danger-text" data-delete-entry="${item.entryId}" data-word="${esc(item.headword)}">حذف الكلمة</button>
           </div>
         `;
         list.appendChild(row);
@@ -294,18 +375,9 @@ function openEditModal(item) {
       );
 
       list.querySelectorAll('[data-delete-entry]').forEach(btn =>
-        btn.addEventListener('click', async () => {
-          const word = btn.dataset.word;
-          if (!confirm(`هل أنت متأكد من حذف الكلمة «${word}» نهائياً؟`)) return;
-          const r = await A.authFetch(`/mod/entries/${btn.dataset.deleteEntry}`, { method: 'DELETE' });
-          if (r.ok) {
-            toast(`تم حذف «${word}»`);
-            btn.closest('.mod-item').remove();
-            loadPending();
-          } else {
-            toast('تعذّر حذف الكلمة');
-          }
-        })
+        btn.addEventListener('click', () =>
+          deleteEntryWithReport(btn.dataset.deleteEntry, btn.dataset.word, null)
+        )
       );
     } catch (e) {
       console.warn('Failed to search entries', e);
@@ -374,41 +446,41 @@ function openEditModal(item) {
     });
   }
   if ($('addExampleForm')) {
-  $('addExampleForm').addEventListener('submit', async ev => {
-    ev.preventDefault();
-    const id = $('editEntryId').value;
-    const dialectCode = $('newExCountry').value;
-    const exampleText = $('newExText').value.trim();
-    const msaTranslation = $('newExMsa').value.trim();
-    if (!exampleText) {
-      $('newExErr').textContent = 'يرجى كتابة الجملة بالعامية.';
-      $('newExErr').hidden = false;
-      return;
-    }
-    $('newExErr').hidden = true;
-    $('newExSubmit').disabled = true;
-    try {
-      const res = await A.authFetch(`/mod/entries/${id}/examples`, {
-        method: 'POST',
-        body: JSON.stringify({ dialectCode, exampleText, msaTranslation: msaTranslation || null })
-      });
-      if (!res.ok) {
-        $('newExErr').textContent = 'تعذّر إضافة المثال.';
+    $('addExampleForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const id = $('editEntryId').value;
+      const dialectCode = $('newExCountry').value;
+      const exampleText = $('newExText').value.trim();
+      const msaTranslation = $('newExMsa').value.trim();
+      if (!exampleText) {
+        $('newExErr').textContent = 'يرجى كتابة الجملة بالعامية.';
         $('newExErr').hidden = false;
         return;
       }
-      $('addExampleForm').reset();
-      toast('تمت إضافة المثال الجديد بنجاح');
-      loadPending();
-      searchEntries($('entrySearch') ? $('entrySearch').value : '');
-    } catch {
-      $('newExErr').textContent = 'حدث خطأ أثناء الاتصال بالخادم.';
-      $('newExErr').hidden = false;
-    } finally {
-      $('newExSubmit').disabled = false;
-    }
-  });
-}
+      $('newExErr').hidden = true;
+      $('newExSubmit').disabled = true;
+      try {
+        const res = await A.authFetch(`/mod/entries/${id}/examples`, {
+          method: 'POST',
+          body: JSON.stringify({ dialectCode, exampleText, msaTranslation: msaTranslation || null })
+        });
+        if (!res.ok) {
+          $('newExErr').textContent = 'تعذّر إضافة المثال.';
+          $('newExErr').hidden = false;
+          return;
+        }
+        $('addExampleForm').reset();
+        toast('تمت إضافة المثال الجديد بنجاح');
+        loadPending();
+        searchEntries($('entrySearch') ? $('entrySearch').value : '');
+      } catch {
+        $('newExErr').textContent = 'حدث خطأ أثناء الاتصال بالخادم.';
+        $('newExErr').hidden = false;
+      } finally {
+        $('newExSubmit').disabled = false;
+      }
+    });
+  }
 
   /* ============ 3. REPORTS & SUGGESTIONS ============ */
   async function loadReports() {
@@ -438,6 +510,10 @@ function openEditModal(item) {
           </div>
           <div class="mod-actions">
             <button type="button" class="btn" data-rep-edit="${esc(item.headword)}" data-rep-entry="${item.entryId}">تعديل الكلمة</button>
+            ${currentUserRole === 'ADMIN' ? `
+              <button type="button" class="btn" data-rep-merge="${item.entryId}" data-rep-id="${item.reportId}" data-rep-word="${esc(item.headword)}">دمج مع كلمة أخرى</button>
+              <button type="button" class="btn btn-danger-text" data-rep-delete="${item.entryId}" data-rep-id="${item.reportId}" data-rep-word="${esc(item.headword)}">حذف الكلمة</button>
+            ` : ''}
             <button type="button" class="btn primary" data-rep-status="RESOLVED" data-rep-id="${item.reportId}">تم الحل</button>
             <button type="button" class="btn" data-rep-status="DISMISSED" data-rep-id="${item.reportId}">تجاهل</button>
             <button type="button" class="btn"
@@ -464,6 +540,31 @@ function openEditModal(item) {
           const match = found.find(x => x.entryId === entryId) || found[0];
           if (match) openEditModal(match);
           else toast('لم يتم العثور على الكلمة');
+        })
+      );
+
+      list.querySelectorAll('[data-rep-delete]').forEach(btn =>
+        btn.addEventListener('click', () =>
+          deleteEntryWithReport(btn.dataset.repDelete, btn.dataset.repWord, btn.dataset.repId)
+        )
+      );
+
+      list.querySelectorAll('[data-rep-merge]').forEach(btn =>
+        btn.addEventListener('click', async () => {
+          const sourceId = Number(btn.dataset.repEntry);
+          const reportId = btn.dataset.repId;
+          const targetId = prompt(`أدخل رقم المعرّف (entry_id) للكلمة الأصلية التي تريد دمج «${btn.dataset.repWord}» (#${sourceId}) بداخلها:`);
+          if (!targetId || !/^\d+$/.test(targetId.trim())) return;
+          if (Number(targetId.trim()) === sourceId) return toast('لا يمكن دمج الكلمة مع نفسها');
+
+          const res = await A.authFetch(`/mod/entries/${sourceId}/merge/${targetId.trim()}`, { method: 'POST' });
+          if (!res.ok) return toast('تعذّر دمج الكلمتين');
+          if (reportId) {
+            await A.authFetch(`/mod/reports/${reportId}?status=RESOLVED`, { method: 'PUT' });
+          }
+          toast('تم دمج الكلمتين وإغلاق البلاغ');
+          loadReports();
+          searchEntries($('entrySearch') ? $('entrySearch').value : '');
         })
       );
 
@@ -618,6 +719,7 @@ function openEditModal(item) {
       $('accessDenied').hidden = false;
       return;
     }
+    currentUserRole = u.role;
     $('dashContent').hidden = false;
     loadPending();
     loadReports();

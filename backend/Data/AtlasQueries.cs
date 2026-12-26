@@ -940,4 +940,73 @@ public class AtlasQueries
     await tx.CommitAsync();
     return true;
   }
+  public async Task<bool> DeleteSenseAsync(int senseId)
+  {
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+    await using var tx = await conn.BeginTransactionAsync();
+
+    // Remove linked examples and dialect tags first (safe even without ON DELETE CASCADE)
+    const string delExamples = "DELETE FROM examples WHERE sense_id = @senseId;";
+    await using (var cmd = new NpgsqlCommand(delExamples, conn, tx))
+    {
+      cmd.Parameters.AddWithValue("senseId", senseId);
+      await cmd.ExecuteNonQueryAsync();
+    }
+
+    const string delDialects = "DELETE FROM sense_dialects WHERE sense_id = @senseId;";
+    await using (var cmd = new NpgsqlCommand(delDialects, conn, tx))
+    {
+      cmd.Parameters.AddWithValue("senseId", senseId);
+      await cmd.ExecuteNonQueryAsync();
+    }
+
+    const string delSense = "DELETE FROM senses WHERE sense_id = @senseId;";
+    int affected;
+    await using (var cmd = new NpgsqlCommand(delSense, conn, tx))
+    {
+      cmd.Parameters.AddWithValue("senseId", senseId);
+      affected = await cmd.ExecuteNonQueryAsync();
+    }
+
+    await tx.CommitAsync();
+    return affected > 0;
+  }
+
+  public async Task<bool> MergeEntriesAsync(int sourceEntryId, int targetEntryId)
+  {
+    if (sourceEntryId == targetEntryId) return false;
+
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+    await using var tx = await conn.BeginTransactionAsync();
+
+    // Move senses from source entry to target entry
+    const string moveSenses = "UPDATE senses SET entry_id = @targetId WHERE entry_id = @sourceId;";
+    await using (var cmd = new NpgsqlCommand(moveSenses, conn, tx))
+    {
+      cmd.Parameters.AddWithValue("sourceId", sourceEntryId);
+      cmd.Parameters.AddWithValue("targetId", targetEntryId);
+      await cmd.ExecuteNonQueryAsync();
+    }
+
+    // Move any open reports pointing at the old entry
+    const string moveReports = "UPDATE reports SET entry_id = @targetId WHERE entry_id = @sourceId;";
+    await using (var cmd = new NpgsqlCommand(moveReports, conn, tx))
+    {
+      cmd.Parameters.AddWithValue("sourceId", sourceEntryId);
+      cmd.Parameters.AddWithValue("targetId", targetEntryId);
+      await cmd.ExecuteNonQueryAsync();
+    }
+
+    // Delete the now-empty duplicate entry
+    const string delEntry = "DELETE FROM entries WHERE entry_id = @sourceId;";
+    int affected;
+    await using (var cmd = new NpgsqlCommand(delEntry, conn, tx))
+    {
+      cmd.Parameters.AddWithValue("sourceId", sourceEntryId);
+      affected = await cmd.ExecuteNonQueryAsync();
+    }
+
+    await tx.CommitAsync();
+    return affected > 0;
+  }
 }

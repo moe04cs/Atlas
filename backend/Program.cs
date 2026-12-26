@@ -446,7 +446,28 @@ app.MapDelete("/api/mod/entries/{id:int}", async (int id, ClaimsPrincipal princi
     var ok = await db.DeleteEntryAsync(id);
     return ok ? Results.Ok(new { entryId = id, deleted = true }) : Results.NotFound();
 }).RequireAuthorization();
+app.MapDelete("/api/mod/senses/{senseId:int}", async (int senseId, ClaimsPrincipal principal, AtlasQueries db) =>
+{
+    var role = principal.FindFirstValue(ClaimTypes.Role);
+    if (role is not ("MODERATOR" or "ADMIN"))
+        return Results.Forbid();
 
+    var ok = await db.DeleteSenseAsync(senseId);
+    return ok ? Results.Ok(new { senseId, deleted = true }) : Results.NotFound();
+}).RequireAuthorization();
+
+app.MapPost("/api/mod/entries/{sourceId:int}/merge/{targetId:int}", async (int sourceId, int targetId, ClaimsPrincipal principal, AtlasQueries db) =>
+{
+    var role = principal.FindFirstValue(ClaimTypes.Role);
+    if (role is not ("ADMIN"))
+        return Results.Forbid();
+
+    if (sourceId == targetId)
+        return Results.BadRequest(new { error = "لا يمكن دمج الكلمة مع نفسها." });
+
+    var ok = await db.MergeEntriesAsync(sourceId, targetId);
+    return ok ? Results.Ok(new { mergedFrom = sourceId, mergedInto = targetId }) : Results.NotFound();
+}).RequireAuthorization();
 app.MapPost("/api/mod/entries/{id:int}/examples", async (int id, AddExampleRequest req, ClaimsPrincipal principal, AtlasQueries atlas) =>
 {
     var role = principal.FindFirstValue(ClaimTypes.Role);
