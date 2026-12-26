@@ -643,6 +643,13 @@
       console.warn('Failed to load reports', e);
     }
   }
+  document.addEventListener('click', ev => {
+    document.querySelectorAll('details.rep-more[open]').forEach(details => {
+      if (!details.contains(ev.target)) {
+        details.open = false;
+      }
+    });
+  });
 
   /* ============ 4. USERS MANAGEMENT (ADMIN ONLY) ============ */
   function renderUsers(list, currentUserId) {

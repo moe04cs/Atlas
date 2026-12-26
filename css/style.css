@@ -2334,10 +2334,11 @@ a.btn:hover {
 }
 .rep-more-menu {
   position: absolute;
-  inset-inline-end: 0;
+  inset-inline-start: 0;
   top: calc(100% + 6px);
   z-index: 15;
   min-width: 170px;
+  max-width: calc(100vw - 48px);
   display: grid;
   gap: 6px;
   padding: 8px;
@@ -2345,4 +2346,29 @@ a.btn:hover {
   border: 1px solid var(--line);
   border-radius: var(--r);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+}
+.rep-more-menu .btn {
+  white-space: nowrap;
+  text-align: start;
+}
+
+@media (max-width: 600px) {
+  .mod-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .rep-more {
+    position: static;
+    width: 100%;
+  }
+  .rep-more > summary {
+    width: 100%;
+    text-align: center;
+  }
+  .rep-more-menu {
+    position: static;
+    max-width: none;
+    margin-top: 6px;
+    box-shadow: none;
+  }
 }
