@@ -355,29 +355,39 @@
         style="border-top: 1px solid var(--line); padding-top: 14px"
       >
         <h3 style="font-size: 15px; margin-bottom: 10px">
-          إضافة مثال جديد (بدون استبدال الأمثلة الحالية)
+          إضافة معنى جديد للكلمة (بدون إعادة إرسال الكلمة)
         </h3>
-        <form id="addExampleForm" novalidate>
+        <form id="addSenseForm" novalidate>
           <div class="field">
-            <label for="newExCountry">الدولة / اللهجة</label>
-            <select id="newExCountry" required></select>
-          </div>
-          <div class="field">
-            <label for="newExText">الجملة بالعامية</label>
-            <textarea
-              id="newExText"
-              rows="2"
-              placeholder="اكتب المثال الجديد..."
+            <label for="newSenseDefAr">المعنى الجديد بالعربية الفصحى</label>
+            <input
+              id="newSenseDefAr"
+              type="text"
+              placeholder="مثال: معنى آخر مستخدم في لهجة أخرى..."
               required
-            ></textarea>
+            />
           </div>
           <div class="field">
-            <label for="newExMsa">الترجمة بالفصحى (اختياري)</label>
-            <textarea id="newExMsa" rows="2"></textarea>
+            <label for="newSenseGlossEn">
+              <span class="ltr">English meaning</span> (اختياري)
+            </label>
+            <input id="newSenseGlossEn" type="text" dir="ltr" />
           </div>
-          <p class="error" id="newExErr" role="alert" hidden></p>
-          <button class="btn primary" type="submit" id="newExSubmit">
-            + إضافة المثال
+          <div class="field">
+            <label for="newSenseCountry">الدولة / اللهجة (اختياري)</label>
+            <select id="newSenseCountry"></select>
+          </div>
+          <div class="field">
+            <label for="newSenseEx">مثال بالعامية لهذا المعنى (اختياري)</label>
+            <textarea id="newSenseEx" rows="2"></textarea>
+          </div>
+          <div class="field">
+            <label for="newSenseMsa">ترجمة المثال بالفصحى (اختياري)</label>
+            <textarea id="newSenseMsa" rows="2"></textarea>
+          </div>
+          <p class="error" id="newSenseErr" role="alert" hidden></p>
+          <button class="btn primary" type="submit" id="newSenseSubmit">
+            + إضافة المعنى
           </button>
         </form>
       </div>

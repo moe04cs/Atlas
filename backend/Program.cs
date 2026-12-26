@@ -487,6 +487,22 @@ app.MapPost("/api/mod/entries/{id:int}/examples", async (int id, AddExampleReque
     return ok ? Results.Ok(new { added = true }) : Results.NotFound();
 }).RequireAuthorization();
 
+app.MapPost("/api/mod/entries/{id:int}/senses", async (int id, AddSenseRequest req, ClaimsPrincipal principal, AtlasQueries db) =>
+{
+    var role = principal.FindFirstValue(ClaimTypes.Role);
+    if (role is not ("MODERATOR" or "ADMIN"))
+        return Results.Forbid();
+
+    if (string.IsNullOrWhiteSpace(req.DefinitionAr))
+        return Results.BadRequest(new { error = "المعنى بالعربية الفصحى مطلوب." });
+
+    var username = principal.FindFirstValue(ClaimTypes.Name) ?? "moderator";
+    var senseId = await db.AddSenseAsync(id, req, $"mod:{username}");
+    return senseId.HasValue
+        ? Results.Ok(new { entryId = id, senseId = senseId.Value, added = true })
+        : Results.NotFound();
+}).RequireAuthorization();
+
 // ============ ADMIN-ONLY USER MANAGEMENT ============
 app.MapGet("/api/admin/users", async (ClaimsPrincipal principal, AuthQueries auth) =>
 {
@@ -494,6 +510,14 @@ app.MapGet("/api/admin/users", async (ClaimsPrincipal principal, AuthQueries aut
         return Results.Forbid();
 
     return Results.Ok(await auth.GetAllUsersAsync());
+}).RequireAuthorization();
+app.MapPost("/api/admin/users/cleanup-unverified", async (ClaimsPrincipal principal, AuthQueries auth) =>
+{
+    if (principal.FindFirstValue(ClaimTypes.Role) != "ADMIN")
+        return Results.Forbid();
+
+    var deleted = await auth.CleanupUnverifiedUsersAsync(2);
+    return Results.Ok(new { deleted });
 }).RequireAuthorization();
 
 app.MapPut("/api/admin/users/{id:int}/role", async (int id, RoleUpdateRequest req, ClaimsPrincipal principal, AuthQueries auth) =>

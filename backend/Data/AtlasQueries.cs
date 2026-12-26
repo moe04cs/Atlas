@@ -967,6 +967,91 @@ public class AtlasQueries
     await tx.CommitAsync();
     return true;
   }
+
+  public async Task<int?> AddSenseAsync(int entryId, AddSenseRequest req, string createdBy = "moderator_add")
+  {
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+    await using var tx = await conn.BeginTransactionAsync();
+
+    // Verify entry exists
+    const string checkEntry = "SELECT 1 FROM entries WHERE entry_id = @entryId;";
+    await using (var cmd = new NpgsqlCommand(checkEntry, conn, tx))
+    {
+      cmd.Parameters.AddWithValue("entryId", entryId);
+      if (await cmd.ExecuteScalarAsync() is null) return null;
+    }
+
+    // Next sense_number
+    const string insertSense = """
+        INSERT INTO senses (entry_id, sense_number, definition_ar, gloss_en, status, created_by)
+        VALUES (
+            @entryId,
+            COALESCE((SELECT MAX(sense_number) + 1 FROM senses WHERE entry_id = @entryId), 1),
+            @definitionAr,
+            @glossEn,
+            'APPROVED',
+            @createdBy
+        )
+        RETURNING sense_id;
+        """;
+
+    int senseId;
+    await using (var cmd = new NpgsqlCommand(insertSense, conn, tx))
+    {
+      cmd.Parameters.AddWithValue("entryId", entryId);
+      cmd.Parameters.AddWithValue("definitionAr", req.DefinitionAr.Trim());
+      cmd.Parameters.AddWithValue("glossEn", string.IsNullOrWhiteSpace(req.GlossEn) ? DBNull.Value : req.GlossEn.Trim());
+      cmd.Parameters.AddWithValue("createdBy", createdBy);
+      senseId = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+    }
+
+    // Optional dialect + example attached to the new sense
+    if (!string.IsNullOrWhiteSpace(req.DialectCode))
+    {
+      const string findDialect = "SELECT dialect_id FROM dialects WHERE UPPER(code) = UPPER(@code) LIMIT 1;";
+      int? dialectId;
+      await using (var cmd = new NpgsqlCommand(findDialect, conn, tx))
+      {
+        cmd.Parameters.AddWithValue("code", req.DialectCode.Trim());
+        var res = await cmd.ExecuteScalarAsync();
+        dialectId = res is int d ? d : null;
+      }
+
+      if (dialectId.HasValue)
+      {
+        const string insertSd = """
+            INSERT INTO sense_dialects (sense_id, dialect_id, is_primary, status, created_by)
+            VALUES (@senseId, @dialectId, TRUE, 'APPROVED', @createdBy)
+            RETURNING sense_dialect_id;
+            """;
+        int sdId;
+        await using (var cmd = new NpgsqlCommand(insertSd, conn, tx))
+        {
+          cmd.Parameters.AddWithValue("senseId", senseId);
+          cmd.Parameters.AddWithValue("dialectId", dialectId.Value);
+          cmd.Parameters.AddWithValue("createdBy", createdBy);
+          sdId = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+        }
+
+        if (!string.IsNullOrWhiteSpace(req.ExampleText))
+        {
+          const string insertEx = """
+              INSERT INTO examples (sense_dialect_id, example_text, msa_translation, status, created_by)
+              VALUES (@sdId, @exText, @msa, 'APPROVED', @createdBy);
+              """;
+          await using var cmd = new NpgsqlCommand(insertEx, conn, tx);
+          cmd.Parameters.AddWithValue("sdId", sdId);
+          cmd.Parameters.AddWithValue("exText", req.ExampleText.Trim());
+          cmd.Parameters.AddWithValue("msa", string.IsNullOrWhiteSpace(req.MsaTranslation) ? DBNull.Value : req.MsaTranslation.Trim());
+          cmd.Parameters.AddWithValue("createdBy", createdBy);
+          await cmd.ExecuteNonQueryAsync();
+        }
+      }
+    }
+
+    await tx.CommitAsync();
+    return senseId;
+  }
   public async Task<bool> DeleteSenseAsync(int senseId)
   {
     await using var conn = await _dbFactory.CreateOpenConnectionAsync();

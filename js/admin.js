@@ -297,6 +297,14 @@
     initEditCountryPicker(item.dialectCodes || (item.dialectCode ? [item.dialectCode] : []));
     renderEditSenses(item);
     $('editEntryDialog').showModal();
+    if ($('newSenseCountry')) {
+      $('newSenseCountry').innerHTML = '<option value="">بدون تحديد دولة</option>' +
+        Object.entries(COUNTRY_MAP)
+          .map(([c, [n]]) => `<option value="${c}">${n}</option>`)
+          .join('');
+    }
+    if ($('addSenseForm')) $('addSenseForm').reset();
+    if ($('newSenseErr')) $('newSenseErr').hidden = true;
 
     if ($('newExCountry')) {
       $('newExCountry').innerHTML = Object.entries(COUNTRY_MAP)
@@ -481,6 +489,48 @@
       }
     });
   }
+  if ($('addSenseForm')) {
+    $('addSenseForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const id = $('editEntryId').value;
+      const definitionAr = $('newSenseDefAr').value.trim();
+      if (!definitionAr) {
+        $('newSenseErr').textContent = 'يرجى كتابة المعنى الجديد بالعربية الفصحى.';
+        $('newSenseErr').hidden = false;
+        return;
+      }
+      $('newSenseErr').hidden = true;
+      $('newSenseSubmit').disabled = true;
+
+      try {
+        const res = await A.authFetch(`/mod/entries/${id}/senses`, {
+          method: 'POST',
+          body: JSON.stringify({
+            definitionAr,
+            glossEn: $('newSenseGlossEn').value.trim() || null,
+            dialectCode: $('newSenseCountry').value || null,
+            exampleText: $('newSenseEx').value.trim() || null,
+            msaTranslation: $('newSenseMsa').value.trim() || null
+          })
+        });
+        if (!res.ok) {
+          $('newSenseErr').textContent = 'تعذّر إضافة المعنى الجديد.';
+          $('newSenseErr').hidden = false;
+          return;
+        }
+        $('addSenseForm').reset();
+        toast('تمت إضافة المعنى الجديد بنجاح');
+        await renderEditSenses({ entryId: Number(id) });
+        loadPending();
+        searchEntries($('entrySearch') ? $('entrySearch').value : '');
+      } catch {
+        $('newSenseErr').textContent = 'حدث خطأ أثناء الاتصال بالخادم.';
+        $('newSenseErr').hidden = false;
+      } finally {
+        $('newSenseSubmit').disabled = false;
+      }
+    });
+  }
 
   /* ============ 3. REPORTS & SUGGESTIONS ============ */
   async function loadReports() {
@@ -552,6 +602,9 @@
       list.querySelectorAll('[data-rep-merge]').forEach(btn =>
         btn.addEventListener('click', async () => {
           const sourceId = Number(btn.dataset.repEntry);
+          if (!Number.isInteger(sourceId) || sourceId <= 0) {
+            return toast('معرّف الكلمة غير صالح للدمج');
+          }
           const reportId = btn.dataset.repId;
           const targetId = prompt(`أدخل رقم المعرّف (entry_id) للكلمة الأصلية التي تريد دمج «${btn.dataset.repWord}» (#${sourceId}) بداخلها:`);
           if (!targetId || !/^\d+$/.test(targetId.trim())) return;

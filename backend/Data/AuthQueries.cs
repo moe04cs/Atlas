@@ -238,36 +238,7 @@ public class AuthQueries
         return list;
     }
 
-    public async Task<List<object>> GetAllUsersAsync()
-    {
-        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
 
-        const string sql = """
-        SELECT user_id, username, email, role, points, is_banned
-        FROM users
-        ORDER BY
-            CASE role WHEN 'ADMIN' THEN 1 WHEN 'MODERATOR' THEN 2 ELSE 3 END,
-            points DESC,
-            user_id ASC;
-        """;
-
-        var list = new List<object>();
-        await using var cmd = new NpgsqlCommand(sql, conn);
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
-        {
-            list.Add(new
-            {
-                userId = reader.GetInt32(0),
-                username = reader.GetString(1),
-                email = reader.GetString(2),
-                role = reader.GetString(3),
-                points = reader.GetInt32(4),
-                isBanned = reader.GetBoolean(5)
-            });
-        }
-        return list;
-    }
 
     public async Task<bool> SetUserRoleAsync(int userId, string newRole)
     {
@@ -452,5 +423,59 @@ public class AuthQueries
         cmd.Parameters.AddWithValue("code", code.Trim());
 
         return await cmd.ExecuteNonQueryAsync() > 0;
+    }
+    public async Task<int> CleanupUnverifiedUsersAsync(int daysOld = 2)
+    {
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+        // Only delete unverified accounts older than N days that have no authored atlas rows
+        const string sql = """
+            DELETE FROM users u
+            WHERE u.is_verified = FALSE
+              AND u.role = 'USER'
+              AND u.created_at < NOW() - (@days * INTERVAL '1 day')
+              AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.submitted_by = u.user_id)
+              AND NOT EXISTS (SELECT 1 FROM senses s WHERE s.created_by_user_id = u.user_id)
+              AND NOT EXISTS (SELECT 1 FROM entry_reports r WHERE r.user_id = u.user_id)
+              AND NOT EXISTS (SELECT 1 FROM entry_votes v WHERE v.user_id = u.user_id);
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("days", Math.Max(1, daysOld));
+        return await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task<List<object>> GetAllUsersAsync()
+    {
+        await CleanupUnverifiedUsersAsync(2);
+
+        await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+
+        const string sql = """
+        SELECT user_id, username, email, role, points, is_banned
+        FROM users
+        WHERE is_verified = TRUE
+        ORDER BY
+            CASE role WHEN 'ADMIN' THEN 1 WHEN 'MODERATOR' THEN 2 ELSE 3 END,
+            points DESC,
+            user_id ASC;
+        """;
+
+        var list = new List<object>();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            list.Add(new
+            {
+                userId = reader.GetInt32(0),
+                username = reader.GetString(1),
+                email = reader.GetString(2),
+                role = reader.GetString(3),
+                points = reader.GetInt32(4),
+                isBanned = reader.GetBoolean(5)
+            });
+        }
+        return list;
     }
 }

@@ -76,6 +76,13 @@ public record AddExampleRequest(
     string ExampleText,
     string? MsaTranslation
 );
+public record AddSenseRequest(
+    string DefinitionAr,
+    string? GlossEn,
+    string? DialectCode = null,
+    string? ExampleText = null,
+    string? MsaTranslation = null
+);
 
 public record VoteRequest(int Vote);
 public record ReportRequest(string Reason);
