@@ -17,8 +17,8 @@
   --land: #1a2232;
   --danger: #f08a7b;
   --ok: #4ade80;
-  --f-display: "Cairo", "IBM Plex Sans Arabic", system-ui, sans-serif;
-  --f-body: "IBM Plex Sans Arabic", "Cairo", system-ui, sans-serif;
+  --f-display: "Amiri", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans Arabic", "Amiri", system-ui, sans-serif;
   --r: 10px;
 }
 :root[data-theme="light"] {
