@@ -15,24 +15,33 @@ window.AtlasData = (function () {
     LB: ['لبنان', 'levant'],
     SY: ['سوريا', 'levant'],
     EG: ['مصر', 'egypt'],
+    SD: ['السودان', 'sudan'],
     SA: ['السعودية', 'gulf'],
     KW: ['الكويت', 'gulf'],
     BH: ['البحرين', 'gulf'],
     QA: ['قطر', 'gulf'],
     AE: ['الإمارات', 'gulf'],
     OM: ['عُمان', 'gulf'],
+    YE: ['اليمن', 'yemen'],
     MA: ['المغرب', 'maghreb'],
     DZ: ['الجزائر', 'maghreb'],
     TN: ['تونس', 'maghreb'],
     LY: ['ليبيا', 'maghreb'],
+    MR: ['موريتانيا', 'maghreb'],
+    SO: ['الصومال', 'horn'],
+    DJ: ['جيبوتي', 'horn'],
+    KM: ['جزر القمر', 'horn'],
     IQ: ['العراق', 'iraq']
   };
 
   const REGIONS = {
     levant: 'بلاد الشام',
     egypt: 'مصر',
+    sudan: 'السودان',
     gulf: 'الخليج',
+    yemen: 'اليمن',
     maghreb: 'المغرب العربي',
+    horn: 'القرن الأفريقي',
     iraq: 'العراق'
   };
 
@@ -222,16 +231,22 @@ window.AtlasData = (function () {
     LB: 'LB', BEI: 'LB',
     SY: 'SY', DAM: 'SY', ALE: 'SY',
     EG: 'EG', CAI: 'EG', ALX: 'EG', ASW: 'EG',
+    SD: 'SD', KHA: 'SD',
     IQ: 'IQ', BAG: 'IQ', BAS: 'IQ', MOS: 'IQ',
     SA: 'SA', RIY: 'SA', JED: 'SA',
     KW: 'KW', BH: 'BH',
     QA: 'QA', DOH: 'QA',
     AE: 'AE',
     OM: 'OM', MUS: 'OM',
+    YE: 'YE', SAN: 'YE',
     MA: 'MA', RAB: 'MA', FES: 'MA',
     DZ: 'DZ', ALG: 'DZ',
     TN: 'TN', TUN: 'TN', SFA: 'TN',
-    LY: 'LY', TRI: 'LY', BEN: 'LY'
+    LY: 'LY', TRI: 'LY', BEN: 'LY',
+    MR: 'MR',
+    SO: 'SO',
+    DJ: 'DJ',
+    KM: 'KM'
   };
 
   function extractCode(d) {

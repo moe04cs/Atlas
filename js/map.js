@@ -15,9 +15,12 @@ window.AtlasMap = (function () {
   const GEO = {
     maghreb: { label: [3, 29] },
     egypt: { label: [29.5, 26.5] },
+    sudan: { label: [30, 16] },
     levant: { label: [29, 37], lead: [36.5, 33.6] },
     iraq: { label: [44, 33.4] },
-    gulf: { label: [47, 23.5] }
+    gulf: { label: [47, 23.5] },
+    yemen: { label: [47.5, 15.5] },
+    horn: { label: [46, 8] }
   };
 
   const SHAPES = {
@@ -93,7 +96,8 @@ window.AtlasMap = (function () {
         const [a, b] = project(g.lead);
         lead = `<path class="lead" d="M${x} ${y + 16}L${a} ${b}"/>`;
       }
-      return `${lead}<text data-r="${k}" x="${x}" y="${y}">${D.REGIONS[k]}</text><text x="${x}" y="${y + 19}" data-n="${k}"></text>`;
+      const rLabel = D.REGIONS[k] || k;
+      return `${lead}<text data-r="${k}" x="${x}" y="${y}">${rLabel}</text><text x="${x}" y="${y + 19}" data-n="${k}"></text>`;
     }).join('');
 
     let grid = '';

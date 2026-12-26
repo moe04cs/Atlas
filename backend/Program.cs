@@ -374,6 +374,12 @@ app.MapGet("/api/entries/mine", async (ClaimsPrincipal principal, AtlasQueries d
     return Results.Ok(await db.GetMySubmissionsAsync(userId));
 }).RequireAuthorization();
 
+app.MapGet("/api/entries/{id:int}", async (int id, AtlasQueries db) =>
+{
+    var senses = await db.GetEntrySensesAsync(id);
+    return Results.Ok(new { entryId = id, senses });
+});
+
 // Protected: only logged-in users can submit new entries
 app.MapPost("/api/entries", async (CreateEntryRequest req, ClaimsPrincipal principal, AtlasQueries db) =>
 {

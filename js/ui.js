@@ -12,7 +12,7 @@ window.AtlasUI = (function () {
   const D = window.AtlasData;
   const $ = id => document.getElementById(id);
   const countryName = c => (D.COUNTRIES[c] ? D.COUNTRIES[c][0] : c);
-
+  const regionName = r => (D.REGIONS[r] ? D.REGIONS[r] : r);
   /* ---- SHARED HELPER: BUILD DYNAMIC COMPARE PAIRS FROM LIVE ENTRIES ---- */
   function buildComparePairs(regA, regB) {
     if (regA === regB) return [];

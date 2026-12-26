@@ -206,6 +206,33 @@ public class AtlasQueries
     return list;
   }
 
+  public async Task<List<object>> GetEntrySensesAsync(int entryId)
+  {
+    await using var conn = await _dbFactory.CreateOpenConnectionAsync();
+    const string sql = """
+        SELECT sense_id, sense_number, definition_ar, gloss_en, status
+        FROM senses
+        WHERE entry_id = @entryId
+        ORDER BY sense_number ASC, sense_id ASC;
+        """;
+    var list = new List<object>();
+    await using var cmd = new NpgsqlCommand(sql, conn);
+    cmd.Parameters.AddWithValue("entryId", entryId);
+    await using var reader = await cmd.ExecuteReaderAsync();
+    while (await reader.ReadAsync())
+    {
+      list.Add(new
+      {
+        senseId = reader.GetInt32(0),
+        senseNumber = reader.GetInt32(1),
+        definitionAr = reader.IsDBNull(2) ? null : reader.GetString(2),
+        glossEn = reader.IsDBNull(3) ? null : reader.GetString(3),
+        status = reader.GetString(4)
+      });
+    }
+    return list;
+  }
+
   // 3. Insert a new community slang submission across 3-4 tables in one transaction
   public async Task<(int EntryId, int SenseId)> CreateEntryAsync(CreateEntryRequest req, int? submittedBy = null)
   {
@@ -945,16 +972,20 @@ public class AtlasQueries
     await using var conn = await _dbFactory.CreateOpenConnectionAsync();
     await using var tx = await conn.BeginTransactionAsync();
 
-    // Remove linked examples and dialect tags first (safe even without ON DELETE CASCADE)
-    const string delExamples = "DELETE FROM examples WHERE sense_id = @senseId;";
+    const string delExamples = """
+        DELETE FROM examples
+        WHERE sense_dialect_id IN (
+            SELECT sense_dialect_id FROM sense_dialects WHERE sense_id = @senseId
+        );
+        """;
     await using (var cmd = new NpgsqlCommand(delExamples, conn, tx))
     {
       cmd.Parameters.AddWithValue("senseId", senseId);
       await cmd.ExecuteNonQueryAsync();
     }
 
-    const string delDialects = "DELETE FROM sense_dialects WHERE sense_id = @senseId;";
-    await using (var cmd = new NpgsqlCommand(delDialects, conn, tx))
+    const string delSenseDialects = "DELETE FROM sense_dialects WHERE sense_id = @senseId;";
+    await using (var cmd = new NpgsqlCommand(delSenseDialects, conn, tx))
     {
       cmd.Parameters.AddWithValue("senseId", senseId);
       await cmd.ExecuteNonQueryAsync();
@@ -979,7 +1010,6 @@ public class AtlasQueries
     await using var conn = await _dbFactory.CreateOpenConnectionAsync();
     await using var tx = await conn.BeginTransactionAsync();
 
-    // Move senses from source entry to target entry
     const string moveSenses = "UPDATE senses SET entry_id = @targetId WHERE entry_id = @sourceId;";
     await using (var cmd = new NpgsqlCommand(moveSenses, conn, tx))
     {
@@ -988,8 +1018,7 @@ public class AtlasQueries
       await cmd.ExecuteNonQueryAsync();
     }
 
-    // Move any open reports pointing at the old entry
-    const string moveReports = "UPDATE reports SET entry_id = @targetId WHERE entry_id = @sourceId;";
+    const string moveReports = "UPDATE entry_reports SET entry_id = @targetId WHERE entry_id = @sourceId;";
     await using (var cmd = new NpgsqlCommand(moveReports, conn, tx))
     {
       cmd.Parameters.AddWithValue("sourceId", sourceEntryId);
@@ -997,7 +1026,27 @@ public class AtlasQueries
       await cmd.ExecuteNonQueryAsync();
     }
 
-    // Delete the now-empty duplicate entry
+    const string moveVotes = """
+        INSERT INTO entry_votes (entry_id, user_id, vote, created_at)
+        SELECT @targetId, user_id, vote, created_at
+        FROM entry_votes
+        WHERE entry_id = @sourceId
+        ON CONFLICT (entry_id, user_id) DO NOTHING;
+        """;
+    await using (var cmd = new NpgsqlCommand(moveVotes, conn, tx))
+    {
+      cmd.Parameters.AddWithValue("sourceId", sourceEntryId);
+      cmd.Parameters.AddWithValue("targetId", targetEntryId);
+      await cmd.ExecuteNonQueryAsync();
+    }
+
+    const string delSourceVotes = "DELETE FROM entry_votes WHERE entry_id = @sourceId;";
+    await using (var cmd = new NpgsqlCommand(delSourceVotes, conn, tx))
+    {
+      cmd.Parameters.AddWithValue("sourceId", sourceEntryId);
+      await cmd.ExecuteNonQueryAsync();
+    }
+
     const string delEntry = "DELETE FROM entries WHERE entry_id = @sourceId;";
     int affected;
     await using (var cmd = new NpgsqlCommand(delEntry, conn, tx))
