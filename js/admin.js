@@ -562,18 +562,18 @@
           <div class="mod-actions">
             <button type="button" class="btn primary" data-rep-status="RESOLVED" data-rep-id="${item.reportId}">تم الحل</button>
             <button type="button" class="btn" data-rep-status="DISMISSED" data-rep-id="${item.reportId}">تجاهل</button>
-            <button type="button" class="btn"
-              data-ai-review
-              data-headword="${esc(item.headword)}"
-              data-def=""
-              data-ex=""
-              data-reason="${esc(item.reason || '')}">
-              فحص بالذكاء الاصطناعي
-            </button>
+            <button type="button" class="btn" data-rep-edit="${esc(item.headword)}" data-rep-entry="${item.entryId}">تعديل الكلمة</button>
             <details class="rep-more">
               <summary class="btn">المزيد</summary>
               <div class="rep-more-menu">
-                <button type="button" class="btn" data-rep-edit="${esc(item.headword)}" data-rep-entry="${item.entryId}">تعديل الكلمة</button>
+                <button type="button" class="btn"
+                  data-ai-review
+                  data-headword="${esc(item.headword)}"
+                  data-def=""
+                  data-ex=""
+                  data-reason="${esc(item.reason || '')}">
+                  فحص بالذكاء الاصطناعي
+                </button>
                 ${currentUserRole === 'ADMIN' ? `
                   <button type="button" class="btn" data-rep-merge="${item.entryId}" data-rep-id="${item.reportId}" data-rep-word="${esc(item.headword)}">دمج مع كلمة أخرى</button>
                   <button type="button" class="btn btn-danger-text" data-rep-delete="${item.entryId}" data-rep-id="${item.reportId}" data-rep-word="${esc(item.headword)}">حذف الكلمة</button>
