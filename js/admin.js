@@ -135,17 +135,26 @@
         <div class="pending-card-foot">
           <span class="pending-submitter">أُرسل بواسطة: <strong>${esc(item.submittedByUsername || 'مستخدم')}</strong></span>
           <div class="mod-actions">
-            <button type="button" class="btn primary" data-approve="${item.entryId}">قبول</button>
-            <button type="button" class="btn" data-reject="${item.entryId}">رفض</button>
-            <button type="button" class="btn" data-pending-edit="${item.entryId}">تعديل</button>
+            <button type="button" class="btn primary" data-rep-status="RESOLVED" data-rep-id="${item.reportId}">تم الحل</button>
+            <button type="button" class="btn" data-rep-status="DISMISSED" data-rep-id="${item.reportId}">تجاهل</button>
             <button type="button" class="btn"
               data-ai-review
               data-headword="${esc(item.headword)}"
-              data-def="${esc(item.definitionAr || '')}"
-              data-ex="${esc(item.exampleText || '')}"
-              data-reason="">
+              data-def=""
+              data-ex=""
+              data-reason="${esc(item.reason || '')}">
               فحص بالذكاء الاصطناعي
             </button>
+            <details class="rep-more">
+              <summary class="btn">المزيد</summary>
+              <div class="rep-more-menu">
+                <button type="button" class="btn" data-rep-edit="${esc(item.headword)}" data-rep-entry="${item.entryId}">تعديل الكلمة</button>
+                ${currentUserRole === 'ADMIN' ? `
+                  <button type="button" class="btn" data-rep-merge="${item.entryId}" data-rep-id="${item.reportId}" data-rep-word="${esc(item.headword)}">دمج مع كلمة أخرى</button>
+                  <button type="button" class="btn btn-danger-text" data-rep-delete="${item.entryId}" data-rep-id="${item.reportId}" data-rep-word="${esc(item.headword)}">حذف الكلمة</button>
+                ` : ''}
+              </div>
+            </details>
           </div>
         </div>
         <div class="ai-review-result hint" hidden></div>
